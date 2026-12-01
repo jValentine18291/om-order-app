@@ -1210,6 +1210,79 @@ app.post("/api/part-location", async (req, res) => {
   }
 });
 
+// ADD A MACHINE TO WHAT A PART FITS (John, 1 Dec 2026). Writes Item.Desc2 in
+// AutoCount - see addPartFits for the guards. Admin only, John's choice.
+//
+// Signing in is still switched off on this server, and needRole() lets
+// everything through while it is - so the role the browser sends is checked
+// too in that case, as the accident guard the location write relies on.
+app.post("/api/part-fits", async (req, res) => {
+  const { logFitsEvent } = require("./priceLog");
+  const { item_code, model, who = "", role = "" } = req.body || {};
+  const source = (req.body || {}).source || "Find Part";
+  const stamp = (outcome, r = {}) => logFitsEvent({
+    source,
+    itemCode: r.item_code || item_code,
+    model: r.model || model,
+    oldLine: r.old_desc2,
+    newLine: r.new_desc2,
+    who: `${who || "?"} (${(req.user && req.user.role) || role || "?"})`,
+    outcome,
+  });
+
+  try {
+    if (!needRole(req, res, ["admin"])) { stamp("REFUSED - not admin"); return; }
+    if (!auth.requireLogin() && role !== "admin") {
+      stamp("REFUSED - not admin");
+      return res.status(403).json({ error: "Only an admin can add a machine to a part." });
+    }
+    if (!String(who || "").trim()) {
+      return res.status(400).json({ error: "Missing initials, so the change could not be traced." });
+    }
+    const itemsSource = (process.env.ITEMS_SOURCE || "sqlite").toLowerCase();
+    if (itemsSource !== "autocount") return res.status(503).json({ error: "AutoCount is not enabled." });
+    const acRepo = require("./data/autocountRepo");
+    if (!acRepo.fitsWritebackEnabled()) {
+      return res.status(403).json({
+        error: "Adding machines is switched off. Ask IT about AUTOCOUNT_FITS_WRITEBACK.",
+      });
+    }
+
+    const r = await acRepo.addPartFits(item_code, model);
+    const messages = {
+      updated: `${r.model} added. AutoCount now reads: ${r.new_desc2}`,
+      unchanged: `Already listed${r.listed_as && r.listed_as !== r.model ? ` as ${r.listed_as}` : ""} - nothing was changed.`,
+      not_found: `"${item_code}" is no longer in AutoCount.`,
+      no_description: "This part has no description in AutoCount, so its machines must be set there.",
+      too_long: `That would make the line ${r.new_desc2 ? r.new_desc2.length : "too many"} characters, and AutoCount holds ${r.max}. Shorten it in AutoCount.`,
+      changed_meanwhile: "Someone changed this part in AutoCount just now. Close it, open it again and re-check.",
+    };
+    stamp(r.status === "updated" ? "updated in AutoCount" : `no change - ${r.status}`, r);
+    if (r.status !== "updated") {
+      return res.status(409).json({ error: messages[r.status] || "Nothing was changed.", status: r.status });
+    }
+    res.json({ ...r, message: messages.updated });
+  } catch (err) {
+    stamp(`FAILED - ${err.message}`);
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error("[POST /api/part-fits]", err.message);
+    res.status(500).json({ error: "Could not save that to AutoCount." });
+  }
+});
+
+// The machines the catalogue already names, for the suggestions while typing.
+app.get("/api/fits-models", async (_req, res) => {
+  try {
+    const itemsSource = (process.env.ITEMS_SOURCE || "sqlite").toLowerCase();
+    if (itemsSource !== "autocount") return res.json({ models: [] });
+    const acRepo = require("./data/autocountRepo");
+    res.json({ models: await acRepo.fitsVocabulary() });
+  } catch (err) {
+    console.error("[GET /api/fits-models]", err.message);
+    res.json({ models: [], error: "Lookup failed." });
+  }
+});
+
 // How much of this part is already on order from a supplier, and on which
 // Purchase Orders. Asked at the moment someone is about to request more, so
 // they can see it has been handled rather than asking twice.

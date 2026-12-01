@@ -38,7 +38,9 @@ function check(what, got, want) {
 
 const read = (rel) => fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8");
 const server = read("backend/server.js");
-const sw = read("frontend/sw.js");
+// Line endings normalised: Git on Windows may check sw.js out with CRLF, and
+// the slicing below looks for a closing brace on a line of its own.
+const sw = read("frontend/sw.js").replace(/\r\n/g, "\n");
 const app = read("frontend/app.js");
 const PAGES = ["quote", "slip", "close", "machine", "orders", "shipment"];
 

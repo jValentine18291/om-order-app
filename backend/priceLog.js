@@ -70,4 +70,24 @@ function logLocationEvent({ source, itemCode, oldShelf, newShelf, who, outcome }
   }
 }
 
-module.exports = { logPriceEvent, LOG_PATH, logLocationEvent, LOCATION_LOG_PATH };
+// Machines added to what a part fits (Item.Desc2). Same reasoning again: a
+// write AutoCount keeps no record of, so this is the record. It holds the
+// whole line before and after, so any addition can be undone by hand.
+//   2026-12-01 15:02:11 | Find Part | SHUS 5372922-01 | + 550XP | 525, 545 -> 525, 545, 550XP | JT (admin) | updated in AutoCount
+const FITS_LOG_PATH = path.join(__dirname, "fits-updates.log");
+
+function logFitsEvent({ source, itemCode, model, oldLine, newLine, who, outcome }) {
+  const line_ = (v) => (v === null || v === undefined || String(v).trim() === "" ? "blank" : String(v).trim());
+  const line =
+    `${ts()} | ${source || "-"} | ${itemCode || "-"} | + ${model || "-"} | ` +
+    `${line_(oldLine)} -> ${newLine === undefined ? "-" : line_(newLine)} | ${who || "-"} | ${outcome}\n`;
+  try {
+    fs.appendFileSync(FITS_LOG_PATH, line);
+  } catch (e) {
+    console.error("[fitsLog] could not write log:", e.message);
+  }
+}
+
+module.exports = {
+  logPriceEvent, LOG_PATH, logLocationEvent, LOCATION_LOG_PATH, logFitsEvent, FITS_LOG_PATH,
+};

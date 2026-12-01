@@ -3885,3 +3885,20 @@ details.vs-machine[open] > summary.vs-machine-name {
 /* A registered slip puts the form away (1 Dec 2026): only the heading and the
    "Service slip created" card stay, so Register cannot be tapped twice. */
 #screen-new.ns-saved > :not(.section-head):not(#ns-created) { display: none !important; }
+
+/* ---- Add a machine to what a part fits (Admin) ----------------------------- */
+.fits-chip.fits-add {
+  background: transparent; color: var(--ink-soft);
+  border: 1.5px dashed var(--border);
+}
+#fits-add-modal { z-index: 90; }
+#fa-suggest { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.fa-opt {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  font-family: inherit; text-align: left; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.fa-opt b { font-size: .95rem; color: var(--ink); }
+.fa-opt span { font-size: .78rem; color: var(--ink-faint); white-space: nowrap; }
+.fa-opt:active { border-color: var(--primary); }
+.fa-new { font-size: .82rem; color: #8A5B00; padding: 2px 2px; }

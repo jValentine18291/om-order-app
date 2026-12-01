@@ -1612,6 +1612,146 @@ module.exports.modelKey = modelKey;
 module.exports.fitsModel = fitsModel;
 module.exports.searchParts = searchParts;
 
+// ---- Adding a machine to what a part fits ------------------------------------
+// John, 1 Dec 2026: "there are some spare parts when searched for, we realise
+// actually fits other machines" - and adding it meant walking to a computer
+// and opening AutoCount. Now an admin can add it from the part card.
+//
+// The FOURTH write into AutoCount, and the narrowest: one column (Item.Desc2)
+// on one exact item, and it only ever ADDS. Removing an entry, or fixing a
+// misspelt one, stays in AutoCount (John's decision) - so the worst a mistaken
+// tap can do is add a machine that is one edit away from gone, never wipe a
+// correct one.
+//
+// Guarded the way the shelf write is - a confirmation showing the line before
+// and after, and a permanent log - plus one more: the UPDATE only lands if the
+// line still reads what the confirmation showed, so an edit made in AutoCount
+// in the meantime is never overwritten by a stale copy.
+function fitsWritebackEnabled() {
+  return String(process.env.AUTOCOUNT_FITS_WRITEBACK || "true").toLowerCase() === "true";
+}
+
+let desc2Width = null;
+async function desc2MaxChars() {
+  if (desc2Width !== null) return desc2Width;
+  try {
+    const rows = await query(
+      `SELECT CHARACTER_MAXIMUM_LENGTH AS Len
+         FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_NAME = 'Item' AND COLUMN_NAME = 'Desc2'`
+    );
+    const n = rows.length ? Number(rows[0].Len) : 0;
+    // -1 is (max). Anything unreadable gets a conservative 40, which only ever
+    // refuses a long line - never lets the driver truncate one.
+    desc2Width = n === -1 ? 255 : (Number.isFinite(n) && n > 0 ? n : 40);
+  } catch (_) {
+    desc2Width = 40;
+  }
+  return desc2Width;
+}
+
+// One machine, tidied. Not upper-cased: the catalogue is the authority on how
+// a machine is written, and the app offers its spellings while you type.
+function cleanFitsModel(model) {
+  return String(model === undefined || model === null ? "" : model).replace(/\s+/g, " ").trim();
+}
+
+async function addPartFits(exactItemCode, model) {
+  const code = String(exactItemCode || "").trim();
+  const bad = (msg) => { const e = new Error(msg); e.status = 400; throw e; };
+  if (!code) bad("Missing item code.");
+  const m = cleanFitsModel(model);
+  if (!m) bad("Enter the machine this part fits.");
+  // The comma is what separates machines on the line. One in a name would
+  // quietly turn it into two.
+  if (m.includes(",")) bad("Add one machine at a time.");
+  if (!modelKey(m)) bad("A machine needs at least a letter or a number.");
+
+  const rows = await query(
+    `SELECT TOP 1 ItemCode, Description, Desc2 FROM Item WHERE ItemCode = @code`,
+    { code }
+  );
+  if (!rows.length) return { status: "not_found", item_code: code, model: m };
+  const row = rows[0];
+  const base = { item_code: row.ItemCode, model: m };
+  const desc1 = String(row.Description || "").trim();
+  const current = row.Desc2 === null || row.Desc2 === undefined ? "" : String(row.Desc2);
+  const cur = current.trim();
+
+  // With no first line, the app shows the second one AS the description, so
+  // adding to it would rename the part. That one is for AutoCount.
+  if (!desc1) return { ...base, status: "no_description", old_desc2: cur };
+
+  // A second line that only repeats the description is not a list of
+  // machines - the app hides it for that reason - so the machine replaces the
+  // copy rather than being tacked onto "Air filter". Nothing is lost: the
+  // description is still on the first line.
+  const isCopy = !!cur && cur === desc1;
+  if (!isCopy) {
+    const already = cur.split(",").map((s) => s.trim()).filter(Boolean)
+      .find((entry) => fitsModel(entry, m));
+    if (already) return { ...base, status: "unchanged", old_desc2: cur, listed_as: already };
+  }
+
+  // Follow the line's own habit: "525,545" stays tight, "525, 545" spaced.
+  const sep = /,\S/.test(cur) && !/,\s/.test(cur) ? "," : ", ";
+  const next = !cur || isCopy ? m : cur.replace(/[,\s]+$/, "") + sep + m;
+  const cap = await desc2MaxChars();
+  if (next.length > cap) {
+    return { ...base, status: "too_long", old_desc2: cur, new_desc2: next, max: cap };
+  }
+
+  const res = await execute(
+    `UPDATE Item SET Desc2 = @next WHERE ItemCode = @code AND ISNULL(Desc2, '') = @current`,
+    { next, code: row.ItemCode, current }
+  );
+  if (!res.rowsAffected) return { ...base, status: "changed_meanwhile", old_desc2: cur };
+  fitsVocab = null;   // the next suggestion list includes the new machine
+  return { ...base, status: "updated", old_desc2: cur, new_desc2: next };
+}
+
+// Every machine the catalogue names, with how many parts name it - offered
+// while an admin types, so "T435" is picked rather than "T-435" typed and the
+// one machine split into two. Read once and kept ten minutes: it is the whole
+// catalogue's second lines, and it changes when someone adds one.
+let fitsVocab = null;
+let fitsVocabAt = 0;
+async function fitsVocabulary() {
+  if (fitsVocab && Date.now() - fitsVocabAt < 10 * 60 * 1000) return fitsVocab;
+  const rows = await query(
+    `SELECT Description, Desc2 FROM Item
+      WHERE IsActive = 'T' AND NULLIF(LTRIM(RTRIM(ISNULL(Desc2, ''))), '') IS NOT NULL`
+  );
+  // Counted by key, so "T435" and "T 435" are one machine; shown in the
+  // spelling most parts use.
+  const byKey = new Map();
+  for (const r of rows) {
+    const d2 = String(r.Desc2 || "").trim();
+    if (d2 === String(r.Description || "").trim()) continue;   // a copy, not machines
+    for (const raw of d2.split(",")) {
+      const name = raw.replace(/\s+/g, " ").trim();
+      const k = modelKey(name);
+      if (!k) continue;
+      let e = byKey.get(k);
+      if (!e) byKey.set(k, (e = { parts: 0, names: new Map() }));
+      e.parts++;
+      e.names.set(name, (e.names.get(name) || 0) + 1);
+    }
+  }
+  fitsVocab = [...byKey.values()]
+    .map((e) => ({
+      model: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0],
+      parts: e.parts,
+    }))
+    .sort((a, b) => b.parts - a.parts || a.model.localeCompare(b.model));
+  fitsVocabAt = Date.now();
+  return fitsVocab;
+}
+
+module.exports.fitsWritebackEnabled = fitsWritebackEnabled;
+module.exports.addPartFits = addPartFits;
+module.exports.fitsVocabulary = fitsVocabulary;
+
 // UNITS - the U-coded items the parts search leaves out (John, 5 Nov 2026).
 // A ride-on's engine is filed as a unit - UBNS 44T9770054G1CX0001, "B&S
 // Commercial Series Engine (810cc)"; UZEN 589205401, the SR3100's Yanmar - so

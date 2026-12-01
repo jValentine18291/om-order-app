@@ -3004,15 +3004,25 @@ function iplIdFor(model) {
   return null;
 }
 
+// ADDING A MACHINE (John, 1 Dec 2026): Admin only, and add only - removing
+// one, or fixing a misspelt one, stays in AutoCount. Keep in step with the
+// server's check on /api/part-fits.
+function canAddFits() {
+  return getRole() === "admin";
+}
+
 function fitsRowHtml(part) {
   const models = fitsList(part);
-  if (!models.length) return "";
+  const canAdd = canAddFits() && part && part.item_code;
+  if (!models.length && !canAdd) return "";
   return `
     <div class="fp-row fp-fits">
       <span class="fp-lbl">Fits</span>
       <span class="fp-val">${models.map((m) =>
         `<button type="button" class="fits-chip" data-model="${escapeAttr(m)}">${escapeHtml(m)}</button>`
-      ).join("")}</span>
+      ).join("")}${canAdd
+        ? `<button type="button" class="fits-chip fits-add" data-fits-add>+ Add</button>`
+        : ""}</span>
     </div>`;
 }
 
@@ -3084,12 +3094,19 @@ async function showModelParts(model) {
   }
 }
 
-function wireFits(scope) {
-  (scope || document).querySelectorAll(".fits-chip").forEach((b) => {
+// The part and a way to re-draw its card are only needed for "+ Add"; a card
+// that passes neither still gets its machines wired.
+function wireFits(scope, part, onAdded) {
+  (scope || document).querySelectorAll(".fits-chip[data-model]").forEach((b) => {
     if (b.dataset.fitsWired) return;
     b.dataset.fitsWired = "1";
     b.addEventListener("click", () => showModelParts(b.dataset.model));
   });
+  const add = (scope || document).querySelector("[data-fits-add]");
+  if (add && part && !add.dataset.fitsWired) {
+    add.dataset.fitsWired = "1";
+    add.addEventListener("click", () => openFitsAdd(part, onAdded));
+  }
 }
 
 // ---- The customer's copy, kept in Drive -------------------------------------
@@ -10939,7 +10956,7 @@ async function showPartStock(code, { trail = [] } = {}) {
     // A save re-opens the card; it keeps its way back.
     const again = () => showPartStock(p.item_code, { trail });
     wireShelfEdit(detail, p, (shelf) => { p.shelf = shelf; again(); });
-    wireFits(detail);
+    wireFits(detail, p, again);
     renderPartNote(detail, p, again);
     renderPartAlternatives(detail, p, again, { trail });
   } catch (e) {
@@ -11145,7 +11162,7 @@ async function showPeekStock(itemCode) {
       <div class="fp-row"><span class="fp-lbl">Bal. Qty</span><span class="fp-val fp-qty ${qty > 0 ? "fp-qty-ok" : "fp-qty-zero"}">${qtyStr}${p.uom ? " " + escapeHtml(p.uom) : ""}</span></div>`;
     // A replacement can have been replaced in its turn, so its own note shows
     // here too - and its codes are tappable, which walks the chain.
-    wireFits($("peek-body"));
+    wireFits($("peek-body"), p, () => showPeekStock(itemCode));
     await renderPartNote($("peek-body"), p, () => showPeekStock(itemCode), { addIfEmpty: false });
     $("peek-open").style.display = "";
   } catch (e) {
@@ -12570,6 +12587,149 @@ $("loc-submit").addEventListener("click", async () => {
     toast(e.message || "Could not change the location", "err");
     btn.disabled = false;
     return;
+  }
+  btn.disabled = false;
+});
+
+// ---- Add a machine to what a part fits (Admin) -------------------------------
+// John, 1 Dec 2026. Writes Item.Desc2 in AutoCount, adding only. Two steps like
+// Change location: pick the machine, then see the line before and after.
+//
+// What gets written is predicted here from the line the card showed. The
+// server works it out again from AutoCount itself and refuses if the line has
+// changed since, so the preview can be wrong only by being refused.
+let faPart = null;
+let faOnAdded = null;
+let faVocab = null;          // [{model, parts}], fetched once per page load
+
+function faCurrentLine(part) {
+  return fitsList(part).join(", ");
+}
+
+function faPredict(part, model) {
+  const cur = String((part && part.desc2) || "").trim();
+  if (!cur) return model;
+  const sep = /,\S/.test(cur) && !/,\s/.test(cur) ? "," : ", ";
+  return cur.replace(/[,\s]+$/, "") + sep + model;
+}
+
+function showFitsAddStep(step) {
+  const confirming = step === "confirm";
+  $("fa-entry-field").style.display = confirming ? "none" : "";
+  $("fa-confirm").style.display = confirming ? "" : "none";
+  $("fa-back").style.display = confirming ? "" : "none";
+  $("fa-submit").textContent = confirming ? "Add it in AutoCount" : "Continue";
+}
+
+function renderFitsSuggest() {
+  const box = $("fa-suggest");
+  const typed = $("fa-model").value;
+  const want = machineModelKey(typed);
+  if (!want || !faVocab) { box.innerHTML = ""; return; }
+  const have = new Set(fitsList(faPart).map(machineModelKey));
+  const hits = faVocab.filter((v) => !have.has(machineModelKey(v.model)) &&
+                                     machineModelKey(v.model).includes(want));
+  // Machines whose code STARTS with what was typed first: typing "550" wants
+  // 550XP before T550.
+  hits.sort((a, b) =>
+    (machineModelKey(b.model).startsWith(want) - machineModelKey(a.model).startsWith(want)) ||
+    b.parts - a.parts);
+  const exact = hits.some((v) => machineModelKey(v.model) === want);
+  box.innerHTML = hits.slice(0, 6).map((v) =>
+    `<button type="button" class="fa-opt" data-model="${escapeAttr(v.model)}">
+       <b>${escapeHtml(v.model)}</b><span>on ${v.parts} part${v.parts === 1 ? "" : "s"}</span>
+     </button>`).join("") +
+    (exact ? "" : `<div class="fa-new">"${escapeHtml(typed.trim())}" is not on any part yet - check the spelling.</div>`);
+  box.querySelectorAll(".fa-opt").forEach((b) => b.addEventListener("click", () => {
+    $("fa-model").value = b.dataset.model;
+    renderFitsSuggest();
+  }));
+}
+
+// The same key the server matches with (machine-types.js), so "T 435" and
+// "T435" are one machine here too.
+function machineModelKey(s) {
+  return window.OM_MACHINE_TYPES && window.OM_MACHINE_TYPES.modelKey
+    ? window.OM_MACHINE_TYPES.modelKey(s)
+    : String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function openFitsAdd(part, onAdded) {
+  if (!part || !part.item_code) return;
+  faPart = part;
+  faOnAdded = onAdded || null;
+  $("fa-part-name").textContent = `${part.description || ""} · ${part.item_code}`;
+  $("fa-model").value = "";
+  $("fa-suggest").innerHTML = "";
+  const cur = faCurrentLine(part);
+  $("fa-current").textContent = cur ? `Fits now: ${cur}` : "No machines listed yet";
+  showFitsAddStep("entry");
+  $("fits-add-modal").style.display = "flex";
+  document.body.style.overflow = "hidden";
+  setTimeout(() => $("fa-model").focus(), 50);
+  if (!faVocab) {
+    api("/api/fits-models")
+      .then((r) => { faVocab = r.models || []; renderFitsSuggest(); })
+      .catch(() => { faVocab = []; });
+  }
+}
+
+function closeFitsAdd() {
+  $("fits-add-modal").style.display = "none";
+  const stillOpen = ["ipl-modal", "machine-modal", "peek-modal", "fits-modal", "order-modal"]
+    .some((id) => $(id) && $(id).style.display === "flex");
+  if (!stillOpen) document.body.style.overflow = "";
+  faPart = null;
+  faOnAdded = null;
+}
+
+$("fa-close").addEventListener("click", closeFitsAdd);
+$("fa-back").addEventListener("click", () => showFitsAddStep("entry"));
+$("fa-model").addEventListener("input", renderFitsSuggest);
+$("fa-model").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("fa-submit").click(); }
+});
+
+$("fa-submit").addEventListener("click", async () => {
+  if (!faPart) return;
+  const model = $("fa-model").value.replace(/\s+/g, " ").trim();
+  if (!model) { toast("Enter the machine", "err"); return; }
+  if (model.includes(",")) { toast("Add one machine at a time", "err"); return; }
+
+  if ($("fa-confirm").style.display === "none") {
+    const already = fitsList(faPart).find((m) => machineModelKey(m) === machineModelKey(model));
+    if (already) { toast(`Already listed as ${already}`, "err"); return; }
+    $("fa-c-part").textContent = faPart.item_code;
+    $("fa-c-old").textContent = faCurrentLine(faPart) || "blank";
+    $("fa-c-new").textContent = faPredict(faPart, model);
+    showFitsAddStep("confirm");
+    return;
+  }
+
+  const btn = $("fa-submit");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/part-fits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_code: faPart.item_code,
+        model,
+        who: initialsFor(getUser()),
+        role: getRole(),
+        source: $("ipl-modal").style.display === "flex" ? "IPL" : "Find Part",
+      }),
+    });
+    const done = faOnAdded;
+    faPart.desc2 = r.new_desc2 || faPart.desc2;
+    if (faVocab && !faVocab.some((v) => machineModelKey(v.model) === machineModelKey(model))) {
+      faVocab.push({ model, parts: 1 });
+    }
+    toast(`${model} added in AutoCount`, "ok");
+    closeFitsAdd();
+    if (done) done();
+  } catch (e) {
+    toast(e.message || "Could not add the machine", "err");
   }
   btn.disabled = false;
 });
@@ -15567,7 +15727,7 @@ async function renderIplStock(itemCode) {
     iplOrderPart = p;
     $("ipl-order-more").style.display = "block";
     wireShelfEdit(box, p, (shelf) => { p.shelf = shelf; renderIplStock(p.item_code); });
-    wireFits(box);
+    wireFits(box, p, () => renderIplStock(p.item_code));
     renderPartNote(box, {
       ...p,
       note_key: iplDiagramPart ? iplNoteKey(iplDiagramPart) : null,

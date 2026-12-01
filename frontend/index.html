@@ -1882,6 +1882,41 @@
     </div>
   </div>
 
+  <!-- Add a machine to what a part fits (Admin). Writes the part's second
+       description line in AutoCount, so like Change location it shows the
+       line before and after and asks once more before sending. -->
+  <div class="modal-overlay" id="fits-add-modal" style="display:none">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <strong>Add a machine this part fits</strong>
+          <div class="mm-sub" id="fa-part-name"></div>
+        </div>
+        <button class="modal-x" id="fa-close" aria-label="Close">&#10005;</button>
+      </div>
+
+      <div class="field" id="fa-entry-field">
+        <label for="fa-model">Machine</label>
+        <input id="fa-model" type="text" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="e.g. 550XP" />
+        <small class="loc-current" id="fa-current"></small>
+        <div id="fa-suggest"></div>
+      </div>
+
+      <div id="fa-confirm" style="display:none">
+        <div class="loc-confirm-box">
+          <div class="loc-confirm-line"><span>Part</span><b id="fa-c-part" class="mono"></b></div>
+          <div class="loc-confirm-line"><span>Now</span><b id="fa-c-old"></b></div>
+          <div class="loc-confirm-line"><span>Will read</span><b id="fa-c-new"></b></div>
+        </div>
+        <p class="loc-warn" id="fa-warn">This writes straight into AutoCount. To take a machine off again, edit the part in AutoCount.</p>
+      </div>
+
+      <button class="btn-primary" id="fa-submit" style="margin-top:8px;">Continue</button>
+      <button class="btn-secondary" id="fa-back" style="display:none; margin-top:8px;">Back</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"><span class="ic" id="toast-ic"></span><span id="toast-msg"></span></div>
   <!-- The tube table the workshop prices cuts from. Before app.js, which reads
        it. Edit fogger-tubes.js when a price changes. -->
