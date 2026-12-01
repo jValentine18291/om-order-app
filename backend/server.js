@@ -502,10 +502,12 @@ app.post("/api/slips", async (req, res) => {
     // as to the form and the table. contact2 was added in three places and
     // arrived empty until it was added in the fourth.
     // slip_number: "" for the next number, or one picked from the unused list.
-    const { company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines, signature, created_by, slip_number, physical_ss } = req.body || {};
+    const { company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines, signature, created_by, slip_number, physical_ss, submit_id } = req.body || {};
     const withTypes = await withMachineTypes(machines);
-    const slip = await data.slips.createSlip({ company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines: withTypes, signature, created_by, slip_number, physical_ss });
-    res.status(201).json(slip);
+    const slip = await data.slips.createSlip({ company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines: withTypes, signature, created_by, slip_number, physical_ss, submit_id });
+    // 200 when this form had already made its slip: nothing new was created.
+    if (slip.repeat) console.log(`[POST /api/slips] form ${submit_id} sent again - returned ${slip.slip_number}, made nothing`);
+    res.status(slip.repeat ? 200 : 201).json(slip);
   } catch (err) {
     if (err.status === 400 || err.status === 409) return res.status(err.status).json({ error: err.message });
     console.error("[POST /api/slips]", err);

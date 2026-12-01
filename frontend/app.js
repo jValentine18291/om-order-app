@@ -1738,6 +1738,16 @@ function machinePill(m) {
 // Held here rather than read back off the form. Details are entered on a popup
 // and only land in this list once "Add" is pressed, so a half-typed machine
 // cannot be left sitting on the page and registered by accident.
+// Which filled-in form this is, sent with Register (1 Dec 2026). A second
+// Register of the same form gets back the slip the first one made instead of
+// making another - slips 00387, 00388 and 00389 were one job registered three
+// times. A fresh id for every fresh form, in resetNewServiceForm().
+let nsSubmitId = "";
+function newSubmitId() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (_) {}
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) +
+         "-" + Math.random().toString(36).slice(2, 12);
+}
 let nsMachines = [];      // [{ model, qty, serial, site, remarks }]
 let nsEditIndex = -1;     // -1 = adding, otherwise the entry being edited
 
@@ -1928,6 +1938,8 @@ async function loadSlipNumberChoices() {
 }
 
 function resetNewServiceForm() {
+  nsSubmitId = newSubmitId();
+  const screen = $("screen-new"); if (screen) screen.classList.remove("ns-saved");
   loadSlipNumberChoices();
   ["ns-company", "ns-contact-name", "ns-contact-number", "ns-whatsapp",
    "ns-contact2-name", "ns-contact2-number", "ns-notes", "ns-physical-ss"].forEach((id) => ($(id).value = ""));
@@ -2020,12 +2032,20 @@ async function submitNewService() {
         slip_number: ($("ns-slipno") || {}).value || "",
         // The booklet's number, as typed; the server checks it is digits.
         physical_ss: ($("ns-physical-ss") || {}).value || "",
+        submit_id: nsSubmitId,
       }),
     });
-    toast(`Service slip ${slip.slip_number} created`, "ok");
+    toast(slip.repeat ? `Already registered as ${slip.slip_number}`
+                      : `Service slip ${slip.slip_number} created`, "ok");
     showSlipCreated(slip);
   } catch (e) {
-    $("ns-status").innerHTML = statusErr(e.message);
+    // No reply at all - the Wi-Fi dropped, or the phone slept. The slip may
+    // well have been saved, so say that, and that trying again is safe: this
+    // form's id means a second Register returns the same slip.
+    const lost = !e.status;
+    $("ns-status").innerHTML = statusErr(lost
+      ? tr("No reply from the server. Tap Register again - if the slip was already saved, you will get the same slip, not a second one.")
+      : e.message);
     // Somebody else took the number picked: redraw the list so what is on
     // screen is true again. Nothing else on the form is touched.
     if (e.status === 409) loadSlipNumberChoices();
@@ -2035,9 +2055,16 @@ async function submitNewService() {
 }
 
 // After a slip is registered: show its number with Share (PDF) + Done actions.
+//
+// AND PUT THE FORM AWAY (1 Dec 2026). The card used to appear BELOW the
+// Register button while the page scrolled to the top - so what was on screen
+// was the same form, still filled in, Register ready to tap. Slip 00387 was
+// registered that way three times. The form is hidden until Done or the next
+// New Service, and the card is the only thing on the page.
 function showSlipCreated(slip) {
   const panel = $("ns-created");
   if (!panel) { setTimeout(goHome, 1200); return; }
+  const screen = $("screen-new"); if (screen) screen.classList.add("ns-saved");
   panel.style.display = "block";
   panel.innerHTML = `
     <div class="created-card">

@@ -3881,3 +3881,7 @@ details.vs-machine[open] > summary.vs-machine-name {
 }
 .fp-back .mono { font-weight: 700; }
 .fp-back:active { opacity: .6; }
+
+/* A registered slip puts the form away (1 Dec 2026): only the heading and the
+   "Service slip created" card stay, so Register cannot be tapped twice. */
+#screen-new.ns-saved > :not(.section-head):not(#ns-created) { display: none !important; }

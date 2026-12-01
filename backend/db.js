@@ -831,6 +831,27 @@ try {
   console.error("[db] physical_ss migration check failed:", e.message);
 }
 
+// Migration: which filled-in form a slip came from (John, 1 Dec 2026).
+// Slips 00387, 00388 and 00389 were one customer's two chainsaws registered
+// three times over five minutes: the form stayed filled in after it worked,
+// and nothing stopped it being sent again. The phone now gives each form an
+// id and sends it with Register; a second Register of the same form - a
+// retry after the Wi-Fi dropped, or a second tap - gets back the slip the
+// first one made. '' on every slip from before, and on any phone still
+// running an older copy of the app.
+try {
+  const cols = db.prepare("PRAGMA table_info(service_slips)").all().map((c) => c.name);
+  if (cols.length && !cols.includes("submit_id")) {
+    db.exec("ALTER TABLE service_slips ADD COLUMN submit_id TEXT DEFAULT ''");
+    console.log("[db] migrated: added submit_id to service_slips");
+  }
+  if (cols.length) {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_slips_submit_id ON service_slips(submit_id) WHERE submit_id != ''");
+  }
+} catch (e) {
+  console.error("[db] submit_id migration check failed:", e.message);
+}
+
 // Migration: a note against the slip's own parts.
 //
 // ONE note for the whole group, the way a machine has one repair comment, and

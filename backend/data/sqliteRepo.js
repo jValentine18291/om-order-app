@@ -316,7 +316,18 @@ function physicalSsPrefix(slip) {
   return p ? `${p} / ` : "";
 }
 
-function createSlip({ company, debtor_code = "", contact_name = "", contact_number = "", whatsapp_number = "", contact2_name = "", contact2_number = "", check_service = false, repair_only = false, quote_first = false, notes = "", machines = [], signature = "", created_by = "", slip_number = "", physical_ss = "" } = {}) {
+function createSlip({ company, debtor_code = "", contact_name = "", contact_number = "", whatsapp_number = "", contact2_name = "", contact2_number = "", check_service = false, repair_only = false, quote_first = false, notes = "", machines = [], signature = "", created_by = "", slip_number = "", physical_ss = "", submit_id = "" } = {}) {
+  // Which filled-in form this is (1 Dec 2026, slips 00387-00389). A form
+  // already registered gets its slip back rather than a second one - see the
+  // submit_id migration in db.js. Checked first, before anything that could
+  // refuse: a retry that has picked a slip number from the unused list would
+  // otherwise be told its own number is taken.
+  const submitId = String(submit_id || "").trim();
+  const cleanSubmitId = /^[A-Za-z0-9-]{8,64}$/.test(submitId) ? submitId : "";
+  if (cleanSubmitId) {
+    const done = db.prepare("SELECT slip_number FROM service_slips WHERE submit_id = ?").get(cleanSubmitId);
+    if (done) return { ...getSlip(done.slip_number), repeat: true };
+  }
   const physicalSs = cleanPhysicalSs(physical_ss);
   const newCompanyName = String(company || "").trim();
   if (!company || !String(company).trim()) {
@@ -364,8 +375,8 @@ function createSlip({ company, debtor_code = "", contact_name = "", contact_numb
   const checkService = !!check_service && !repair_only;
 
   const insertSlip = db.prepare(
-    `INSERT INTO service_slips (slip_number, company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, created_by, physical_ss, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')`
+    `INSERT INTO service_slips (slip_number, company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, created_by, physical_ss, submit_id, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')`
   );
   const insertMachine = db.prepare(
     "INSERT INTO slip_machines (slip_id, machine_desc, machine_code, serial_no, remarks, machine_type, job_site, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -394,7 +405,7 @@ function createSlip({ company, debtor_code = "", contact_name = "", contact_numb
     const slipNumber = String(slip_number || "").trim()
       ? claimSlipNumber(slip_number)
       : allocateSlipNumber();
-    const info = insertSlip.run(slipNumber, String(company).trim(), String(debtor_code || "").trim(), contact_name, contact_number, whatsapp_number, String(contact2_name || "").trim(), String(contact2_number || "").trim(), checkService ? 1 : 0, repair_only ? 1 : 0, wantsQuote ? 1 : 0, notes, String(created_by || "").trim().slice(0, 60), physicalSs);
+    const info = insertSlip.run(slipNumber, String(company).trim(), String(debtor_code || "").trim(), contact_name, contact_number, whatsapp_number, String(contact2_name || "").trim(), String(contact2_number || "").trim(), checkService ? 1 : 0, repair_only ? 1 : 0, wantsQuote ? 1 : 0, notes, String(created_by || "").trim().slice(0, 60), physicalSs, cleanSubmitId);
     const slipId = info.lastInsertRowid;
     // Every machine starts RECEIVED, even when the customer asked for a quote.
     // Marking them AWAITING_QUOTE here used to put the slip on Sales' Need to

@@ -322,6 +322,8 @@
     "Lawn Mower": "草坪机",
     // The Wright Stander, driven standing up (26 Nov 2026).
     "Stand-on Mower": "站立式割草机",
+    "No reply from the server. Tap Register again - if the slip was already saved, you will get the same slip, not a second one.":
+      "服务器没有回应。请再按一次登记 - 如果服务单已保存，只会显示同一张单，不会再开一张。",
     "Power Cutter": "切割机",
     "Outboard": "舷外机",
     "Engine": "发动机",

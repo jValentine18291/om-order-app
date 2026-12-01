@@ -22,6 +22,11 @@ process.env.AUTOCOUNT_SO_USER = "ADMIN";
 
 const WIDTH = 100;   // what INFORMATION_SCHEMA is made to answer
 // AutoCount's key counter (Registry 32768) and the highest key in its tables.
+// This month's prefix, as the writer makes it. The last order AutoCount
+// reports is in THIS month, so the next is 043 whatever the date - with
+// November written in, the test broke on 1 Dec 2026 when the month turned.
+const now = new Date();
+const MONTH = `SO-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, "0")}-`;
 // The counter BEHIND the tables is what really happened on 10 Nov 2026.
 let counter = 2254929, maxInTables = 2254949;
 async function query(sql, params = {}) {
@@ -29,7 +34,7 @@ async function query(sql, params = {}) {
   if (/FROM Registry/.test(sql)) return [{ RegValue: String(counter) }];
   if (/FROM Debtor/.test(sql)) return [{ CompanyName: "GREEN FOREST LANDSCAPE PTE LTD", DisplayTerm: "30 DAYS" }];
   if (/SELECT ItemCode, Desc2 FROM Item/.test(sql)) return [];
-  if (/SELECT DocNo FROM SO/.test(sql)) return [{ DocNo: "SO-2611-042" }];
+  if (/SELECT DocNo FROM SO/.test(sql)) return [{ DocNo: MONTH + "042" }];
   if (/SELECT UserID FROM Users/.test(sql)) return [{ UserID: "ADMIN" }];
   if (/MAX\(\[/.test(sql)) return [{ k: maxInTables }, { k: null }];
   if (/FROM ItemUOM WHERE/.test(sql)) return [{ UOM: "NOS" }];
@@ -130,7 +135,7 @@ const PAYLOAD = { slipNumber: "00289", debtorCode: "C0260", lines: LINES };
   refuseLine = 0;
   const ok = await so.createSalesOrder(PAYLOAD);
   check("with nothing refused, it all goes in and is committed",
-    [committed, rolledBack, ok.doc_no, inserted.filter((s) => /\[SO\]/.test(s)).length], [true, false, "SO-2611-043", 1]);
+    [committed, rolledBack, ok.doc_no, inserted.filter((s) => /\[SO\]/.test(s)).length], [true, false, MONTH + "043", 1]);
 
   console.log("\n-- keys come from AutoCount's own counter (SO-2611-041, 11 Nov 2026) --");
   // The counter was BEHIND keys already in use: start above both.
