@@ -46,9 +46,16 @@ function findItem(code) {
         WHERE REPLACE(UPPER(item_code), ' ', '') = ?
            OR REPLACE(UPPER(barcode),   ' ', '') = ?
            OR REPLACE(UPPER(item_code), ' ', '') LIKE '%' || ?
+        -- The item whose own code this is wins over another item's barcode
+        -- or a code that merely ends with it. Same rule as autocountRepo's
+        -- findItem (2 Dec 2026, the LHTZ-A that came back as the EH12).
+        ORDER BY CASE WHEN item_code = ? THEN 0
+                      WHEN REPLACE(UPPER(item_code), ' ', '') = ? THEN 1
+                      WHEN REPLACE(UPPER(barcode),   ' ', '') = ? THEN 2
+                      ELSE 3 END
         LIMIT 1`
     )
-    .get(norm, norm, norm);
+    .get(norm, norm, norm, raw, norm, norm);
 
   return item || null;
 }

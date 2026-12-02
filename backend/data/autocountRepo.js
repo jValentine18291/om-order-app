@@ -43,9 +43,22 @@ async function findItem(code) {
       FROM Item i
       LEFT JOIN ItemUOM u ON u.ItemCode = i.ItemCode`;
 
-  // Prefer: active items first, then the base-UOM price row.
+  // Prefer: the item whose OWN CODE this is, then active items, then the
+  // base-UOM price row.
+  //
+  // The code comes first since 2 Dec 2026. A barcode is typed in by hand in
+  // AutoCount, and one was typed wrong: the EH12 Hedge Trimmer Attachment
+  // (M1618UN EH12) carries "UZEN LHTZA 580720601" - the LHTZ-A head's item
+  // code - as its barcode. Both rows matched, nothing ranked them, and a
+  // technician who tapped the LHTZ-A got the EH12 on the slip. A tapped row
+  // always sends the exact item code, so the code winning makes a stray
+  // barcode harmless; a scanned barcode still finds its item, because no item
+  // code is spelt like it.
   const preference = `
-     ORDER BY CASE WHEN i.IsActive = 'T' THEN 0 ELSE 1 END,
+     ORDER BY CASE WHEN i.ItemCode = @raw THEN 0
+                   WHEN REPLACE(UPPER(i.ItemCode), ' ', '') = @norm THEN 1
+                   ELSE 2 END,
+              CASE WHEN i.IsActive = 'T' THEN 0 ELSE 1 END,
               CASE WHEN u.UOM = i.BaseUOM THEN 0 ELSE 1 END`;
 
   // 1) Exact match on item code or barcode (normalized).
@@ -53,7 +66,7 @@ async function findItem(code) {
     baseSelect + `
      WHERE REPLACE(UPPER(i.ItemCode), ' ', '') = @norm
         OR REPLACE(UPPER(ISNULL(u.BarCode, '')), ' ', '') = @norm` + preference,
-    { norm }
+    { norm, raw }
   );
   if (rows.length) return mapItem(rows[0]);
 
@@ -61,7 +74,7 @@ async function findItem(code) {
   rows = await query(
     baseSelect + `
      WHERE REPLACE(UPPER(i.ItemCode), ' ', '') LIKE '%' + @norm` + preference,
-    { norm }
+    { norm, raw }
   );
   return rows.length ? mapItem(rows[0]) : null;
 }
