@@ -2597,7 +2597,7 @@ function renumberSlipMachines(slipId) {
 // customer asked for, and each machine's name, serial and intake remarks.
 // Parts, labour, comments and status are the WORK and live in Open Service -
 // not touched here. A closed slip is a finished record and is refused.
-function updateSlipDetails(slipNumber, { company, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, notes, machines, check_service, repair_only, quote_first, physical_ss, who = "" } = {}) {
+function updateSlipDetails(slipNumber, { company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, notes, machines, check_service, repair_only, quote_first, physical_ss, who = "" } = {}) {
   const slip = db.prepare("SELECT * FROM service_slips WHERE slip_number = ?").get(slipNumber);
   // undefined = not sent (an older phone): leave it. Anything sent is checked.
   const newPhysical = physical_ss === undefined ? undefined : cleanPhysicalSs(physical_ss);
@@ -2680,6 +2680,10 @@ function updateSlipDetails(slipNumber, { company, contact_name, contact_number, 
     }
   };
   note("Company", before.company, newCompany);
+  // The AutoCount account its Sales Orders go to (4 Dec 2026). undefined is
+  // "not sent" - the route sends it only for an admin who changed it.
+  const newDebtor = debtor_code === undefined ? undefined : String(debtor_code || "").trim();
+  if (newDebtor !== undefined) note("AutoCount customer", slip.debtor_code, newDebtor);
   note("Contact name", before.contact_name, contact_name === undefined ? before.contact_name : contact_name);
   note("Contact number", before.contact_number, contact_number === undefined ? before.contact_number : contact_number);
   note("WhatsApp number", before.whatsapp_number, whatsapp_number === undefined ? before.whatsapp_number : whatsapp_number);
@@ -2752,6 +2756,9 @@ function updateSlipDetails(slipNumber, { company, contact_name, contact_number, 
     );
     if (newPhysical !== undefined) {
       db.prepare("UPDATE service_slips SET physical_ss = ? WHERE id = ?").run(newPhysical, slip.id);
+    }
+    if (newDebtor !== undefined) {
+      db.prepare("UPDATE service_slips SET debtor_code = ? WHERE id = ?").run(newDebtor, slip.id);
     }
     for (const m of mEdits) {
       if (m.code === undefined) updMachine.run(m.desc, m.serial, m.remarks, m.id);

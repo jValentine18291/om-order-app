@@ -3902,3 +3902,15 @@ details.vs-machine[open] > summary.vs-machine-name {
 .fa-opt span { font-size: .78rem; color: var(--ink-faint); white-space: nowrap; }
 .fa-opt:active { border-color: var(--primary); }
 .fa-new { font-size: .82rem; color: #8A5B00; padding: 2px 2px; }
+
+/* ---- Where the Sales Order will go: the line under a Company box ---------- */
+.acct-line { margin-top: 6px; font-size: .82rem; line-height: 1.45; color: var(--ink-faint); }
+.acct-line:empty { display: none; }
+.acct-line.ok { color: #1B7A42; }
+.acct-line.warn { color: #8A5B00; }
+.acct-line b { font-weight: 700; }
+.acct-link {
+  margin-left: 6px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid #E0A22A; background: #FFF6E5; color: #8A5B00;
+  font: inherit; font-weight: 700; cursor: pointer;
+}

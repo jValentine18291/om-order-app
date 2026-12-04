@@ -1952,8 +1952,7 @@ function resetNewServiceForm() {
   nsMachines = [];
   renderNsMachines();
   $("ns-status").innerHTML = "";
-  const sug = $("ns-company-suggest"); if (sug) sug.innerHTML = "";
-  nsDebtorCode = "";
+  nsCompany.reset();
   sigPadClear();
   renderSigPreview();
 }
@@ -2012,9 +2011,10 @@ async function submitNewService() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         company,
-        // No debtor picked from AutoCount means a walk-in, which bills to
-        // Cash Sales rather than being guessed at from the typed name.
-        debtor_code: nsDebtorCode || CASH_SALES_DEBTOR,
+        // Picked, or typed as exactly one customer's name. Otherwise a
+        // walk-in, which bills to Cash Sales - and the line under the box
+        // said so before Register was tapped.
+        debtor_code: nsCompany.code || CASH_SALES_DEBTOR,
         contact_name: $("ns-contact-name").value.trim(),
         contact2_name: $("ns-contact2-name").value.trim(),
         contact2_number: $("ns-contact2-number").value.trim(),
@@ -9264,6 +9264,13 @@ function openSlipEdit(slip) {
   vseSlip = slip;
   $("vse-sub").textContent = `Slip ${slip.slip_number} · ${slip.company}`;
   $("vse-company").value = slip.company || "";
+  vseCompany.enable(vseCanRelink());
+  if (vseCanRelink()) {
+    vseCompany.set(slip.debtor_code || CASH_SALES_DEBTOR);
+    vseCompany.offerByName();
+  } else {
+    vseCompany.say(`${escapeHtml(tr("Sales Orders go to"))} <b>${escapeHtml(debtorLabel(slip.debtor_code || CASH_SALES_DEBTOR))}</b>`);
+  }
   $("vse-contact-name").value = slip.contact_name || "";
   $("vse-contact-number").value = slip.contact_number || "";
   $("vse-whatsapp").value = slip.whatsapp_number || "";
@@ -9396,6 +9403,7 @@ function vseMarkAll() {
     const el = $(id);
     if (vseMark(el.closest(".field"), before.trim(), el.value.trim())) n++;
   }
+  if (vseDebtorAfter() !== vseDebtorBefore()) n++;
   // All three share one field box, so they are marked as one: "changed" on the
   // group, and a "was" line naming what was ticked before. Marking each line
   // separately would put three amber tags in a stack of three checkboxes.
@@ -9629,6 +9637,11 @@ function vseCollect() {
     if (!!o[key] !== !!payload[key]) {
       customer.push({ label, before: o[key] ? "Yes" : "No", after: payload[key] ? "Yes" : "No" });
     }
+  }
+  if (vseDebtorAfter() !== vseDebtorBefore()) {
+    payload.debtor_code = vseDebtorAfter();
+    customer.push({ label: "AutoCount customer",
+                    before: debtorLabel(vseDebtorBefore()), after: debtorLabel(vseDebtorAfter()) });
   }
   if (customer.length) groups.push({ title: "Customer", rows: customer });
 
@@ -14292,44 +14305,158 @@ $("nsm-site").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.pr
 $("nsm-modal").addEventListener("click", (e) => { if (e.target === $("nsm-modal")) closeMachineForm(); });
 $("ns-submit").addEventListener("click", submitNewService);
 
-// Company-name suggestions from the AutoCount debtor list (optional helper —
-// staff can still type any company freely; suggestions just speed it up).
-let companyDebounce = null;
-// The AutoCount debtor code behind the chosen company. A Sales Order header
-// cannot be written without one, and the name alone will not do - so it is
-// captured when a suggestion is picked, and cleared the moment the field is
-// edited by hand, because at that point we no longer know who they meant.
-let nsDebtorCode = "";
+// ---- The Company box and the AutoCount customer behind it -------------------
+// A Sales Order is written against an AutoCount account, and the slip carries
+// it from the moment it is registered. Picking a suggestion links it; so,
+// since 4 Dec 2026, does typing a name that IS exactly one customer's name
+// (ignoring capitals and spaces). Slip 00280 was "WAH WAI CONTRACTOR" typed in
+// full - AutoCount's own spelling of 200-W0009 - and because the only
+// suggestion matched what was typed it was hidden, nothing was tapped, and the
+// Sales Order went to Cash Sales.
+//
+// The line under the box always says where the Sales Order will go, so a
+// Cash Sales slip is something seen before Register rather than found in
+// AutoCount afterwards. Used by New Service and by an admin's Edit slip.
 const CASH_SALES_DEBTOR = "C0112"; // walk-ins and individuals, per John
 
-let companySuppress = false; // true right after a suggestion is picked
-$("ns-company").addEventListener("input", () => {
-  if (companySuppress) { companySuppress = false; return; }
-  nsDebtorCode = "";   // typing again means this is no longer the picked customer
-  clearTimeout(companyDebounce);
-  const box = $("ns-company-suggest");
-  const q = $("ns-company").value.trim();
-  if (q.length < 2) { box.innerHTML = ""; return; }
-  companyDebounce = setTimeout(async () => {
-    try {
-      const data = await api(`/api/debtors-search?q=${encodeURIComponent(q)}`);
-      const list = data.results || [];
-      // Don't show a lone suggestion identical to what's already typed.
-      if (!list.length || (list.length === 1 && list[0].company === q)) { box.innerHTML = ""; return; }
-      box.innerHTML = list.map((d) =>
+function companyLinker({ input, suggest, status, onChange }) {
+  let code = "";
+  let name = "";
+  let timer = null;
+  let seq = 0;
+  let suppress = false;      // true right after a suggestion is picked
+  let on = true;
+  const squash = (v) => String(v || "").replace(/\s+/g, "").toUpperCase();
+  const changed = () => { if (onChange) onChange(code); };
+
+  function say(html, cls) {
+    status.className = "acct-line" + (cls ? " " + cls : "");
+    status.innerHTML = html;
+  }
+  // state: undefined (settled), "checking", "offline", or { several: n }
+  function paint(state) {
+    if (!on) return;
+    const typed = input.value.trim();
+    if (!typed) return say("");
+    if (code) {
+      const what = code === CASH_SALES_DEBTOR
+        ? `${escapeHtml(tr("Cash Sales"))} (${escapeHtml(code)})`
+        : `${escapeHtml(tr("AutoCount customer"))} <b>${escapeHtml(code)}</b>` +
+          (name && squash(name) !== squash(typed) ? ` · ${escapeHtml(name)}` : "");
+      return say(`&#10003; ${what}`, "ok");
+    }
+    if (state === "checking") return say(escapeHtml(tr("Checking AutoCount…")));
+    // AutoCount switched off or not answering: say nothing, as before. The
+    // server links the name again when the slip is registered.
+    if (state === "offline") return say("");
+    if (state && state.several) {
+      return say(`&#9888; ${state.several} ${escapeHtml(tr("AutoCount customers have this name - pick one below"))}`, "warn");
+    }
+    if (state && state.offered) {
+      return say(`&#9888; ${escapeHtml(tr("Not linked yet - tap the customer below, or the Sales Order will go to"))} ` +
+                 `<b>${escapeHtml(tr("Cash Sales"))} (${CASH_SALES_DEBTOR})</b>`, "warn");
+    }
+    return say(`&#9888; ${escapeHtml(tr("Not an AutoCount customer - the Sales Order will go to"))} ` +
+               `<b>${escapeHtml(tr("Cash Sales"))} (${CASH_SALES_DEBTOR})</b>`, "warn");
+  }
+
+  input.addEventListener("input", () => {
+    if (!on) return;
+    if (suppress) { suppress = false; return; }
+    code = ""; name = "";     // typing again: no longer the customer it was
+    changed();
+    clearTimeout(timer);
+    const my = ++seq;
+    const q = input.value.trim();
+    if (q.length < 2) { suggest.innerHTML = ""; paint(); return; }
+    paint("checking");
+    timer = setTimeout(async () => {
+      const [found, exact] = await Promise.all([
+        api(`/api/debtors-search?q=${encodeURIComponent(q)}`).catch(() => ({ results: [] })),
+        api(`/api/debtor-match?name=${encodeURIComponent(q)}`).catch(() => ({ matches: [], available: false })),
+      ]);
+      if (my !== seq) return;           // typed on since; a later answer is coming
+      const list = found.results || [];
+      const matches = exact.matches || [];
+      if (matches.length === 1) {
+        code = matches[0].acc_no || "";
+        name = matches[0].company || "";
+        changed();
+      }
+      // The one suggestion that is exactly what was typed - and is now linked
+      // - would only repeat the line under the box.
+      const show = list.filter((d) => !(code && list.length === 1 && d.acc_no === code));
+      suggest.innerHTML = show.map((d) =>
         `<button type="button" class="company-option" data-company="${escapeAttr(d.company)}" data-acc="${escapeAttr(d.acc_no || "")}">${escapeHtml(d.company)}</button>`
       ).join("");
-      box.querySelectorAll(".company-option").forEach((btn) =>
+      suggest.querySelectorAll(".company-option").forEach((btn) =>
         btn.addEventListener("click", () => {
-          companySuppress = true;
-          $("ns-company").value = btn.dataset.company;
-          nsDebtorCode = btn.dataset.acc || "";
-          box.innerHTML = "";
+          suppress = true;
+          input.value = btn.dataset.company;
+          code = btn.dataset.acc || "";
+          name = btn.dataset.company;
+          suggest.innerHTML = "";
+          changed();
+          paint();
         })
       );
-    } catch (_) { box.innerHTML = ""; }
-  }, 250);
+      paint(exact.available === false ? "offline"
+        : matches.length > 1 ? { several: matches.length }
+        : show.length ? { offered: true } : undefined);
+    }, 250);
+  });
+
+  return {
+    get code() { return code; },
+    // An account already on record (Edit slip), shown without a lookup.
+    set(c, n = "") { clearTimeout(timer); seq++; code = String(c || ""); name = n; suggest.innerHTML = ""; paint(); },
+    reset() { clearTimeout(timer); seq++; code = ""; name = ""; suggest.innerHTML = ""; say(""); },
+    // Off: the box is plain text and the line is the caller's to write.
+    enable(yes) { on = !!yes; if (!on) { clearTimeout(timer); seq++; suggest.innerHTML = ""; } },
+    say,
+    // A slip on Cash Sales whose name IS one customer's - slip 00280 - gets
+    // the account offered, one tap to take it. Nothing changes until tapped.
+    async offerByName() {
+      if (!on || (code && code !== CASH_SALES_DEBTOR)) return;
+      const my = ++seq;
+      const exact = await api(`/api/debtor-match?name=${encodeURIComponent(input.value.trim())}`)
+        .catch(() => ({ matches: [] }));
+      if (my !== seq) return;
+      const m = (exact.matches || []).length === 1 ? exact.matches[0] : null;
+      if (!m || !m.acc_no || m.acc_no === code) return;
+      say(`&#9888; ${escapeHtml(tr("On Cash Sales, but this is AutoCount customer"))} <b>${escapeHtml(m.acc_no)}</b>
+           <button type="button" class="acct-link">${escapeHtml(tr("Link"))} ${escapeHtml(m.acc_no)}</button>`, "warn");
+      status.querySelector(".acct-link").addEventListener("click", () => {
+        code = m.acc_no; name = m.company || "";
+        changed();
+        paint();
+      });
+    },
+  };
+}
+
+const nsCompany = companyLinker({
+  input: $("ns-company"),
+  suggest: $("ns-company-suggest"),
+  status: $("ns-company-acct"),
 });
+
+// Edit slip: the same box, for an admin (John, 4 Dec 2026). Anyone else sees
+// the account the slip is on and cannot change it - the server refuses too.
+const vseCompany = companyLinker({
+  input: $("vse-company"),
+  suggest: $("vse-company-suggest"),
+  status: $("vse-company-acct"),
+  onChange: () => { if (vseSlip) vseMarkAll(); },
+});
+function vseCanRelink() { return getRole() === "admin"; }
+function vseDebtorBefore() { return (vseSlip && vseSlip.debtor_code) || CASH_SALES_DEBTOR; }
+// What the slip's account will be after Save. Unchanged unless an admin
+// changed it; a name that is no customer's is Cash Sales, as on New Service.
+function vseDebtorAfter() {
+  return vseCanRelink() ? (vseCompany.code || CASH_SALES_DEBTOR) : vseDebtorBefore();
+}
+const debtorLabel = (c) => (c === CASH_SALES_DEBTOR ? `Cash Sales (${c})` : c);
 // "Same as contact number" convenience for the WhatsApp field
 // WhatsApp number defaults to the contact number while "same as" is ticked.
 function syncWhatsappFromContact() {

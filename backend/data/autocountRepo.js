@@ -472,6 +472,28 @@ async function searchDebtors(q, limit = 12) {
 }
 module.exports.searchDebtors = searchDebtors;
 
+// THE CUSTOMER THIS NAME IS, if it is exactly one (John, 4 Dec 2026). Slip
+// 00280 was registered as "WAH WAI CONTRACTOR" - AutoCount's own spelling of
+// account 200-W0009 - but nobody tapped the suggestion, so it carried no
+// account and its Sales Order went to Cash Sales. A name that IS a customer's
+// name, ignoring capitals and spaces, now links to that customer.
+//
+// Every match is returned, not the first: two customers with one name is a
+// question for a person, and the callers link only when there is exactly one.
+async function findDebtorsByName(name) {
+  const squashed = String(name || "").replace(/\s+/g, "").toUpperCase();
+  if (squashed.length < 2) return [];
+  const rows = await query(
+    `SELECT TOP 5 AccNo, CompanyName
+       FROM Debtor
+      WHERE REPLACE(UPPER(LTRIM(RTRIM(CompanyName))), ' ', '') = @squashed
+      ORDER BY AccNo`,
+    { squashed }
+  );
+  return rows.map((r) => ({ acc_no: r.AccNo, company: r.CompanyName }));
+}
+module.exports.findDebtorsByName = findDebtorsByName;
+
 // One customer in full, for the header of the Repair Quotation: the address to
 // send it to, and the phone, fax and email the quotation prints.
 //

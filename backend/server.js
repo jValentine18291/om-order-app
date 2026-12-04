@@ -495,6 +495,53 @@ app.get("/api/slips/:slip/summary", (req, res) => {
   }
 });
 
+// The walk-in account every unlinked slip's Sales Order goes to. Keep in step
+// with CASH_SALES_DEBTOR in app.js.
+const CASH_SALES_DEBTOR = "C0112";
+
+// The account a new slip should carry: the one picked on the form, or - when
+// the form had none, or only Cash Sales - the one customer whose name the
+// company is. Never fails the slip: AutoCount being unreachable leaves the
+// code as it came.
+//
+// Slip 00280 (4 Dec 2026) was "WAH WAI CONTRACTOR", AutoCount's own spelling
+// of 200-W0009, and went to Cash Sales because nobody tapped the suggestion.
+// The form now links the name as it is typed; this is the same rule again for
+// a Register tapped before that lookup came back, or a phone still running an
+// older copy of the app.
+async function linkDebtorByName(company, sentCode) {
+  const sent = String(sentCode || "").trim();
+  if (sent && sent !== CASH_SALES_DEBTOR) return sent;
+  if ((process.env.ITEMS_SOURCE || "sqlite").toLowerCase() !== "autocount") return sent;
+  try {
+    const hits = await require("./data/autocountRepo").findDebtorsByName(company);
+    if (hits.length === 1 && hits[0].acc_no) {
+      if (hits[0].acc_no !== sent) {
+        console.log(`[POST /api/slips] "${company}" linked to AutoCount customer ${hits[0].acc_no} by name`);
+      }
+      return hits[0].acc_no;
+    }
+  } catch (e) {
+    console.error("[POST /api/slips] customer lookup failed:", e.message);
+  }
+  return sent;
+}
+
+// Which AutoCount customers this company name is exactly. For the line under
+// the Company box that says where the Sales Order will go.
+app.get("/api/debtor-match", async (req, res) => {
+  try {
+    if ((process.env.ITEMS_SOURCE || "sqlite").toLowerCase() !== "autocount") {
+      return res.json({ matches: [], available: false });
+    }
+    const matches = await require("./data/autocountRepo").findDebtorsByName(String(req.query.name || ""));
+    res.json({ matches, available: true });
+  } catch (err) {
+    console.error("[GET /api/debtor-match]", err.message);
+    res.json({ matches: [], available: false });
+  }
+});
+
 app.post("/api/slips", async (req, res) => {
   try {
     // Named one by one rather than spread, so nothing a client invents reaches
@@ -502,7 +549,9 @@ app.post("/api/slips", async (req, res) => {
     // as to the form and the table. contact2 was added in three places and
     // arrived empty until it was added in the fourth.
     // slip_number: "" for the next number, or one picked from the unused list.
-    const { company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines, signature, created_by, slip_number, physical_ss, submit_id } = req.body || {};
+    const { company, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines, signature, created_by, slip_number, physical_ss, submit_id } = req.body || {};
+    // Slip 00280's fix, again on the server - see linkDebtorByName.
+    const debtor_code = await linkDebtorByName(company, (req.body || {}).debtor_code);
     const withTypes = await withMachineTypes(machines);
     const slip = await data.slips.createSlip({ company, debtor_code, contact_name, contact_number, whatsapp_number, contact2_name, contact2_number, check_service, repair_only, quote_first, notes, machines: withTypes, signature, created_by, slip_number, physical_ss, submit_id });
     // 200 when this form had already made its slip: nothing new was created.
@@ -3020,8 +3069,26 @@ app.patch("/api/slips/:slip/details", async (req, res) => {
     const machines = Array.isArray(body.machines)
       ? await withMachineTypes(body.machines.map((m) => ({ ...m, desc: m.desc || m.machine_desc })))
       : body.machines;
+
+    // THE AUTOCOUNT CUSTOMER (John, 4 Dec 2026): Admin only, and only a real
+    // account. Sent only when an admin changed it; anyone else's edit, or an
+    // older phone, sends nothing and the slip keeps the account it has.
+    let debtor_code;
+    if (body.debtor_code !== undefined) {
+      const isAdmin = req.user ? req.user.role === "admin"
+                               : String(body.role || "").toLowerCase() === "admin";
+      if (!isAdmin) return res.status(403).json({ error: "Only an admin can change the AutoCount customer." });
+      debtor_code = String(body.debtor_code || "").trim() || CASH_SALES_DEBTOR;
+      if (debtor_code !== CASH_SALES_DEBTOR &&
+          (process.env.ITEMS_SOURCE || "sqlite").toLowerCase() === "autocount") {
+        const d = await require("./data/autocountRepo").getDebtor(debtor_code);
+        if (!d) return res.status(400).json({ error: `AutoCount has no customer ${debtor_code}.` });
+      }
+    }
+    // Spread first, then the checked values, so nothing unchecked from the
+    // body can stand in for them.
     res.json(await data.slips.updateSlipDetails(req.params.slip,
-      { ...body, machines, who: body.who || "" }));
+      { ...body, machines, debtor_code, who: body.who || "" }));
   } catch (err) {
     if ([400, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message });
     console.error("[PATCH /api/slips/:slip/details]", err);
