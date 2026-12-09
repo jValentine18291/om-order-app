@@ -581,7 +581,8 @@ function listSlips(statusFilter = "active") {
   // decided_at comes along so a list can say how long a machine has been
   // waiting - it is when the machine last moved, which for one sitting on
   // Sales' list is when it was sent to them.
-  const getMachines = db.prepare("SELECT id, machine_desc, state, disposal, converted_at, decided_at FROM slip_machines WHERE slip_id = ?");
+  // foc and no_issue for the FOC label Close Service lists by (9 Dec 2026).
+  const getMachines = db.prepare("SELECT id, machine_desc, state, disposal, converted_at, decided_at, IFNULL(foc, 0) AS foc, IFNULL(no_issue, 0) AS no_issue FROM slip_machines WHERE slip_id = ?");
   for (const r of rows) r.machines = getMachines.all(r.id);
   return rows.map(withQuoteCounts);
 }
@@ -622,6 +623,12 @@ function getSlip(slipNumber, includeSignature = false) {
   if (!slip) return null;
   const machines = db.prepare("SELECT * FROM slip_machines WHERE slip_id = ?").all(slip.id);
   const getParts = db.prepare("SELECT * FROM machine_parts WHERE machine_id = ? ORDER BY id");
+  // The collection signature, without its picture: who and when, and which
+  // machines it covered (9 Dec 2026).
+  const collectRow = collectionSignatureRow(slip.id);
+  const collected = coveredIds(collectRow);
+  slip.collection_signature = collectRow
+    ? { signed_at: collectRow.signed_at, signed_by: collectRow.signed_by } : null;
   // Each machine's trail, for the activity list on View Slips (6 Oct 2026).
   // Kept since 2 Oct 2026 by triggers in db.js; oldest first.
   const historyBy = new Map();
@@ -644,6 +651,8 @@ function getSlip(slipNumber, includeSignature = false) {
     m.has_condemn_signature = !!db.prepare(
       "SELECT 1 FROM machine_condemn_signatures WHERE machine_id = ?"
     ).get(m.id);
+    // Signed for on collection, for a "No Problem" machine (9 Dec 2026).
+    m.no_issue_signed = Number(m.no_issue) === 1 && collected.has(m.id);
     // Why it cannot go on a Sales Order yet, or "". The picker greys the box
     // with this and the server refuses with it, so they cannot drift apart.
     m.quote_block = quoteBlockReason(slip, m);
@@ -752,6 +761,78 @@ function unsignedCondemned(slipId) {
         -- The customer signs when they take a condemned machine away.
         AND IFNULL(m.disposal, '') != 'DISPOSED'`
   ).all(slipId).map((r) => r.machine_desc);
+}
+
+// ---- The customer signing on collection: "No Problem" machines ---------------
+// John, 9 Dec 2026. A machine checked and found with nothing wrong goes back
+// to the customer free, and they sign in the app when they collect it - once
+// for the slip, in Close Service. The slip cannot close until they have.
+
+// Machines saved as "No Problem" and still finished that way.
+function noIssueMachines(slipId) {
+  return db.prepare(
+    `SELECT id, machine_desc FROM slip_machines
+      WHERE slip_id = ? AND IFNULL(no_issue, 0) = 1 AND state = 'REPAIRED'
+      ORDER BY id`
+  ).all(slipId);
+}
+
+function collectionSignatureRow(slipId) {
+  try {
+    return db.prepare(
+      "SELECT image, machine_ids, signed_at, signed_by FROM slip_collection_signatures WHERE slip_id = ?"
+    ).get(slipId) || null;
+  } catch (_) { return null; }       // a database from before the table
+}
+
+function coveredIds(row) {
+  try { return new Set((JSON.parse((row && row.machine_ids) || "[]") || []).map(Number)); }
+  catch (_) { return new Set(); }
+}
+
+// "No Problem" machines the customer has not signed for. The close gates read
+// this, as they read unsignedCondemned.
+function unsignedNoIssue(slipId) {
+  const covered = coveredIds(collectionSignatureRow(slipId));
+  return noIssueMachines(slipId).filter((m) => !covered.has(m.id)).map((m) => m.machine_desc);
+}
+
+function setCollectionSignature(slipNumber, { image, who = "" } = {}) {
+  const slip = db.prepare("SELECT * FROM service_slips WHERE slip_number = ?").get(slipNumber);
+  if (!slip) { const e = new Error("Service slip not found."); e.status = 404; throw e; }
+  if (slip.status === "CLOSED") { const e = new Error("Slip is already closed."); e.status = 400; throw e; }
+  const img = String(image || "").trim();
+  if (!img) { const e = new Error("A signature is required."); e.status = 400; throw e; }
+  const ms = noIssueMachines(slip.id);
+  if (!ms.length) {
+    const e = new Error("No machine on this slip was found with no problem, so there is nothing to sign for.");
+    e.status = 409; throw e;
+  }
+  db.prepare(
+    `INSERT INTO slip_collection_signatures (slip_id, image, machine_ids, signed_by)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(slip_id) DO UPDATE SET
+       image = excluded.image, machine_ids = excluded.machine_ids,
+       signed_by = excluded.signed_by, signed_at = datetime('now', 'localtime')`
+  ).run(slip.id, img, JSON.stringify(ms.map((m) => m.id)), String(who || "").trim());
+  return getSlip(slipNumber);
+}
+
+function getCollectionSignature(slipNumber) {
+  const slip = db.prepare("SELECT id FROM service_slips WHERE slip_number = ?").get(slipNumber);
+  if (!slip) { const e = new Error("Service slip not found."); e.status = 404; throw e; }
+  const row = collectionSignatureRow(slip.id);
+  return row ? { image: row.image, signed_at: row.signed_at, signed_by: row.signed_by }
+             : { image: "", signed_at: "", signed_by: "" };
+}
+
+function noIssueRefusal(names) {
+  const e = new Error(
+    `Found with no problem, not signed for yet: ${names.join(", ")}. ` +
+    "The customer signs in the app when they collect - Take the signature in Close Service."
+  );
+  e.status = 400;
+  return e;
 }
 
 // The signature on its own, for the one caller that draws it.
@@ -1292,7 +1373,9 @@ function slipBlockLines(slip, wanted, all, extras = [], { physicalSs = false, qu
     // only while it is still $0: work added afterwards is charged for.
     const charged = labour + parts.reduce((s, p) => s + p.unit_price * p.quantity, 0);
     if (!condemned && m.foc && charged === 0) {
-      lines.push({ note: true, description: comment ? "*FOC" : "*No servicing (FOC)" });
+      // "Save - No Problem" (9 Dec 2026) says so in its own words.
+      lines.push({ note: true, description: Number(m.no_issue) ? "*No issue found (FOC)"
+                                         : comment ? "*FOC" : "*No servicing (FOC)" });
     }
 
     // Where the machine works, at the foot of its block and immediately above
@@ -2105,6 +2188,8 @@ function closeSlip(slipNumber, closingRef, who = "", { noInvoice = false } = {})
   // THE CUSTOMER HAS TO HAVE SIGNED for each condemned machine. Checked before
   // the disposal question below because it is the earlier one: they sign that
   // it is beyond repair, and only then does where it goes mean anything.
+  const unsignedCollect = unsignedNoIssue(slip.id);
+  if (unsignedCollect.length) throw noIssueRefusal(unsignedCollect);
   const unsigned = unsignedCondemned(slip.id);
   if (unsigned.length) {
     const e = new Error(
@@ -2206,6 +2291,8 @@ function closeWithoutInvoice(slip, who = "") {
     );
     e.status = 400; throw e;
   }
+  const unsignedCollect = unsignedNoIssue(slip.id);
+  if (unsignedCollect.length) throw noIssueRefusal(unsignedCollect);
   const unsigned = unsignedCondemned(slip.id);
   if (unsigned.length) {
     const e = new Error(
@@ -2267,6 +2354,8 @@ function closeTakenBack(slipNumber, who = "", note = "") {
     const e = new Error("This slip has a Sales Order. Close it in Close Service instead.");
     e.status = 400; throw e;
   }
+  const unsignedCollect = unsignedNoIssue(slip.id);
+  if (unsignedCollect.length) throw noIssueRefusal(unsignedCollect);
   const unsigned = unsignedCondemned(slip.id);
   if (unsigned.length) {
     const e = new Error(
@@ -2364,6 +2453,7 @@ function searchSlips(query = "", scope = "all", limit = 20) {
   // Not started from In Progress, by the same test slipHasWork uses.
   const getMachines = db.prepare(
     `SELECT m.id, m.machine_desc, m.state, m.disposal, m.converted_at, m.decided_at, IFNULL(m.foc, 0) AS foc,
+            IFNULL(m.no_issue, 0) AS no_issue,
             CASE WHEN TRIM(IFNULL(m.so_number, '')) = '' THEN NULL
                  WHEN EXISTS (SELECT 1 FROM orders o WHERE o.so_number = m.so_number
                                  AND TRIM(IFNULL(o.closing_ref, '')) != '') THEN 1
@@ -3406,7 +3496,7 @@ function undoMachineDecision(slipNumber, machineId, who = "") {
   db.prepare(
     `UPDATE slip_machines
         SET state = 'RECEIVED', decided_by = ?, decided_at = datetime('now','localtime'),
-            disposal = '', disposal_at = '', disposal_by = '', foc = 0
+            disposal = '', disposal_at = '', disposal_by = '', foc = 0, no_issue = 0
       WHERE id = ?`
   ).run(String(who || "").trim(), machine.id);
   deriveSlipStatus(slip.id);
@@ -3558,7 +3648,7 @@ function finishRepair(machineId, who = "") {
 //
 // Returns { slip, moved, state } - moved says whether anything changed, since
 // Save is pressed far more often than a machine moves.
-const SAVE_OUTCOMES = new Set(["progress", "repaired", "quote"]);
+const SAVE_OUTCOMES = new Set(["progress", "repaired", "quote", "no_issue"]);
 
 // What a machine's own work comes to: labour plus its parts.
 function machineCharge(machine) {
@@ -3586,6 +3676,36 @@ function saveMachineWork(machineId, outcome, who = "", { foc = false } = {}) {
     return {
       slip: moved ? setMachineState(slip.slip_number, machine.id, "AWAITING_QUOTE", who) : getSlip(slip.slip_number),
       moved, state: "AWAITING_QUOTE",
+    };
+  }
+
+  if (how === "no_issue") {
+    // SAVE - NO PROBLEM (John, 9 Dec 2026). Checked, nothing wrong, nothing
+    // done: finished at $0 like a free-of-charge repair, and the customer
+    // signs for it when they collect (Close Service). Allowed on a "quote
+    // first" slip - there is nothing to quote - but not on a machine Sales
+    // are pricing or the customer is deciding on: that answer is theirs.
+    if (machine.state === "CONDEMNED") {
+      const e = new Error("This machine is condemned. Sales can put it back to repair if the customer changed their mind.");
+      e.status = 409; throw e;
+    }
+    if (billed) { const e = new Error("This machine is already on a Sales Order."); e.status = 409; throw e; }
+    if (machine.state === "AWAITING_QUOTE" || machine.state === "QUOTED") {
+      const e = new Error("This machine is out for quoting. Sales record the customer's answer first.");
+      e.status = 409; throw e;
+    }
+    // Nothing charged, and nothing fitted: a part on it means something WAS
+    // wrong, even one not priced yet.
+    const fitted = db.prepare("SELECT COUNT(*) AS n FROM machine_parts WHERE machine_id = ?").get(machine.id).n;
+    if (fitted || machineCharge(machine) > 0) {
+      const e = new Error("This machine has parts or labour on it. Remove them first, or save it as repaired.");
+      e.status = 409; throw e;
+    }
+    db.prepare("UPDATE slip_machines SET foc = 1, no_issue = 1 WHERE id = ?").run(machine.id);
+    const moved = machine.state !== "REPAIRED";
+    return {
+      slip: moved ? setMachineState(slip.slip_number, machine.id, "REPAIRED", who) : getSlip(slip.slip_number),
+      moved, state: "REPAIRED",
     };
   }
 
@@ -3634,7 +3754,7 @@ function saveMachineWork(machineId, outcome, who = "", { foc = false } = {}) {
         const e = new Error("This machine has a charge on it, so it is not free of charge.");
         e.status = 409; throw e;
       }
-      db.prepare("UPDATE slip_machines SET foc = 1 WHERE id = ?").run(machine.id);
+      db.prepare("UPDATE slip_machines SET foc = 1, no_issue = 0 WHERE id = ?").run(machine.id);
       const moved = machine.state !== "REPAIRED";
       return {
         slip: moved ? setMachineState(slip.slip_number, machine.id, "REPAIRED", who) : getSlip(slip.slip_number),
@@ -3642,7 +3762,9 @@ function saveMachineWork(machineId, outcome, who = "", { foc = false } = {}) {
       };
     }
     // A plain "fully repaired" is not free of charge, whatever it was before.
-    if (machine.foc) db.prepare("UPDATE slip_machines SET foc = 0 WHERE id = ?").run(machine.id);
+    if (machine.foc || machine.no_issue) {
+      db.prepare("UPDATE slip_machines SET foc = 0, no_issue = 0 WHERE id = ?").run(machine.id);
+    }
     if (machine.state !== "REPAIRED" && !machineHasWork(machine.id)) {
       const e = new Error("Nothing has been recorded on this machine - add the parts, labour or a note first.");
       e.status = 409; throw e;
@@ -3822,7 +3944,7 @@ function reopenMachine(slipNumber, machineId, { state = "TO_REPAIR", note = "", 
     db.prepare(
       `UPDATE slip_machines
           SET state = ?, decided_by = ?, decided_at = datetime('now','localtime'),
-              converted_at = NULL, so_number = '', foc = 0,
+              converted_at = NULL, so_number = '', foc = 0, no_issue = 0,
               -- A new repair is a new quote, if it needs one.
               quoted_fp = '',
               disposal = '', disposal_by = '', disposal_at = '',
@@ -3924,6 +4046,7 @@ const slips = {
   slipDeletable, deleteSlip,
   createSlip, freeSlipNumbers, listSlips, searchSlips, getSlip, getSlipSignature, addPartToMachine, addPartToSlip, setSlipExtrasNote, slipContacts, setPartQuantity, setPartPrice, setPartDescription, isFreeTextPart, setMachineComment, setMachineLabour, updateSlipDetails, addMachineToSlip, setMachineState, undoMachineDecision, setAllMachineStates, finishRepair, saveMachineWork, setMachineDisposal, reopenMachine, deriveSlipStatus, correctMachine,
   setCondemnSignature, getCondemnSignature, unsignedCondemned,
+  setCollectionSignature, getCollectionSignature, unsignedNoIssue,
   setMachineIplModel,
   machineNeedsQuoteFirst, quoteAnswered, quoteBlockReason, techniciansForMachine, setSlipInvoiced, slipOrderRefs, createSlipOrder, quotationForSlip, issueQuotation, slipQuotations, quotationByRef, setQuotationDrive, getSlipOrder, getSlipOrders, setOrderAutocountDocNo, setOrderAutocountError, ordersAwaitingAutoCount, renameOrder, setSlipDrive, closeSlip, closeTakenBack,
 };

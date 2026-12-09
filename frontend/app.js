@@ -1705,9 +1705,15 @@ function onSalesOrder(m) {
   return !!m && !!String(m.converted_at || "").trim() && !!SO_CREATED[m.state];
 }
 // What a machine reads as, in one place for every pill and list.
+// Finished with nothing wrong found (9 Dec 2026) - Repaired as far as every
+// rule is concerned, but it says what it is.
+const NO_ISSUE = { label: "No problem found", cls: "mq-repaired" };
+const isNoIssue = (m) => !!m && m.state === "REPAIRED" && Number(m.no_issue) === 1;
+
 function machineStatus(m) {
   if (withCustomer(m)) return WITH_CUSTOMER;
   if (onSalesOrder(m)) return SO_CREATED[m.state];
+  if (isNoIssue(m)) return NO_ISSUE;
   return MACHINE_STATE[m && m.state] || { label: (m && m.state) || "", cls: "mq-none" };
 }
 
@@ -1728,6 +1734,7 @@ function machinePill(m) {
   // "Need Repair" is the ordinary case and already the card's own default, so
   // it is left to the card rather than repeated as a pill.
   if (m.state === "RECEIVED") return "";
+  if (isNoIssue(m)) return ` <span class="machine-quote ${NO_ISSUE.cls}">${escapeHtml(NO_ISSUE.label)}</span>`;
   return ` <span class="machine-quote ${st.cls}">${escapeHtml(st.label)}</span>`;
 }
 
@@ -3721,6 +3728,8 @@ const SAVE_OUTCOME = {
   progress: { ask: "Save and keep it in progress?", will: "It stays In Progress - nobody is told.", done: "Saved · not done yet" },
   repaired: { ask: "Save and mark it fully repaired?", will: "It will be marked as Repaired.", done: "Saved · marked as Repaired" },
   quote:    { ask: "Save and send it for quotation?", will: "Sales will be told there is a machine to price.", done: "Saved · sent for quotation" },
+  // John, 9 Dec 2026: checked, nothing wrong, nothing charged.
+  no_issue: { ask: "Save with no problem found?", will: "No problem found - free of charge. The customer signs in the app when they collect it.", done: "Saved · no problem found" },
 };
 
 function confirmSave(outcome) {
@@ -3734,7 +3743,8 @@ function confirmSave(outcome) {
   if (parts) lines.push(`${parts} ${tr(parts === 1 ? "part" : "parts")}`);
   if (!session.extras && labour > 0) lines.push(tr("a labour charge"));
   if (!session.extras && note) lines.push(tr("a repair note"));
-  if (!lines.length) lines.push(tr("Nothing has been recorded on it yet."));
+  // Not for "No Problem": nothing recorded is the point of it.
+  if (!lines.length && outcome !== "no_issue") lines.push(tr("Nothing has been recorded on it yet."));
 
   // What the button pressed will do, said in the question. No guessing from
   // the state any more: the technician chose it.
@@ -3786,7 +3796,7 @@ function renderSaveBar() {
     return;
   }
   plain.style.display = "none"; row.style.display = "";
-  const done = $("mm-save-done"), quote = $("mm-save-quote");
+  const done = $("mm-save-done"), quote = $("mm-save-quote"), noIssue = $("mm-save-noissue");
   const billed = !!String(m.converted_at || "").trim();
   // Billed but not finished: put on an order before 30 Sep, when that was
   // allowed. The order exists, so "fully repaired" is the way on and the
@@ -3802,11 +3812,20 @@ function renderSaveBar() {
     currentLabourValue() !== (Number(m.labour_charge) || 0);
   const requoteLocked = !!m.requote_block && !unsaved;
   quote.disabled = past || billedUnfinished || m.state === "AWAITING_QUOTE" || requoteLocked;
+  // SAVE - NO PROBLEM (9 Dec 2026): only at $0 with nothing fitted, and not
+  // while Sales are pricing it or the customer is deciding. A "quote first"
+  // slip does not stop it - there is nothing to quote. The server refuses the
+  // same things.
+  const fitted = (m.parts || []).length + session.pendingParts.length;
+  const charged = fitted > 0 || currentLabourValue() > 0;
+  const quoting = m.state === "AWAITING_QUOTE" || m.state === "QUOTED";
+  if (noIssue) noIssue.disabled = past || billed || quoting || charged;
   let why = "";
   if (billedUnfinished) why = "Already on a Sales Order - mark it fully repaired when the work is done.";
   else if (requoteLocked && !past) why = m.requote_block;
   else if (past) why = billed ? "Already on a Sales Order - only the parts can change." : "Condemned - Sales can put it back to repair.";
   else if (quoteFirst) why = "Customer wants a quote first - send it for quotation, and mark it repaired once they have said yes.";
+  else if (charged && !billed && !quoting) why = "Save - No Problem is only for a machine with no parts or labour on it.";
   if (hint) { hint.textContent = why; hint.style.display = why ? "" : "none"; }
 }
 
@@ -3912,6 +3931,7 @@ $("mm-save").addEventListener("click", () => closeMachineModal("extras"));
 $("mm-save-progress").addEventListener("click", () => closeMachineModal("progress"));
 $("mm-save-done").addEventListener("click", () => closeMachineModal("repaired"));
 $("mm-save-quote").addEventListener("click", () => closeMachineModal("quote"));
+$("mm-save-noissue").addEventListener("click", () => closeMachineModal("no_issue"));
 $("mm-close").addEventListener("click", () => closeMachineModal(false));
 
 // POST every pending part to the server, in order. Stops on first failure
@@ -5238,7 +5258,7 @@ async function addIplPartToMachine(part) {
 // rebuilt because it has been through three rounds of canvas-sizing bugs
 // (see openSigModal) and a second copy would get all of them again.
 
-let sigPurpose = "register";     // "register" | "condemn"
+let sigPurpose = "register";     // "register" | "condemn" | "collect"
 let condemnSigMachine = null;
 // WHICH SLIP, and WHAT TO REDRAW AFTERWARDS. Both were the machine sheet's own
 // - session.slipNumber and renderCondemnSig() - which is why this could only
@@ -5301,17 +5321,35 @@ function openCondemnSignatureFor(slip, m, after) {
   openSigModal();
 }
 
+// The customer collecting machines found with no problem (9 Dec 2026): one
+// signature for the slip.
+function openCollectionSignature(slip, after) {
+  if (!slip) return;
+  sigPurpose = "collect";
+  condemnSigMachine = null;
+  condemnSigSlip = slip.slip_number;
+  condemnSigAfter = after || null;
+  sigPadClear();
+  const names = (slip.machines || []).filter(isNoIssue).map((m) => machineLabel(slip, m)).join(", ");
+  $("sig-heading").textContent = tr("Customer signature — collection");
+  $("sig-hint").textContent =
+    `${tr("By signing, the customer confirms they have collected")} ${names}. ${tr("No problem was found and nothing was charged.")}`;
+  openSigModal();
+}
+
 // Done means something different depending on what is being signed. On the
 // registration form the signature is read off the pad later, when the slip is
 // created; here there is no later, so it is saved now.
 async function sigDone() {
-  if (sigPurpose !== "condemn") { closeSigModal(); return; }
+  if (sigPurpose !== "condemn" && sigPurpose !== "collect") { closeSigModal(); return; }
   const image = sigPadData();
   if (!image) { toast("Ask the customer to sign first", "err"); return; }
   const btn = $("sig-done");
   btn.disabled = true;
   try {
-    await api(`/api/slips/${encodeURIComponent(condemnSigSlip)}/machines/${condemnSigMachine}/condemn-signature`, {
+    await api(sigPurpose === "collect"
+      ? `/api/slips/${encodeURIComponent(condemnSigSlip)}/collection-signature`
+      : `/api/slips/${encodeURIComponent(condemnSigSlip)}/machines/${condemnSigMachine}/condemn-signature`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ image, who: initialsFor(getUser()) }),
@@ -7853,6 +7891,7 @@ async function onCloseSlipChosen(slipNumber) {
         escapeHtml(unbilled.map((m) => machineLabel(slip, m)).join(", "))} ${
         unbilled.length === 1 ? "is" : "are"} not on a Sales Order yet. Tick off below what the customer has collected; the slip can close once ${
         unbilled.length === 1 ? "it is" : "they are"} billed too.</div>` : "") +
+      csNoIssueHtml(slip) +
       csCondemnedHtml(slip) +
       csCollectHtml(slip) +
       (csNoInvoice() ? `<div class="sub cs-noinv">No Sales Order on this slip. If the customer is being charged, create the Sales Order first. If not, close it without an invoice.</div>` : "") +
@@ -7860,6 +7899,7 @@ async function onCloseSlipChosen(slipNumber) {
     wireCsCondemned(slip);
     wireCsCollect(slip);
     wireCsSign(slip);
+    wireCsNoIssue(slip);
   } catch (e) {
     toast(e.message, "err");
   }
@@ -8065,6 +8105,30 @@ function csCondemnedHtml(slip) {
 // only be taken under View Slips, and Close Service is where the customer is
 // standing when they collect a condemned machine. Same pad, same record. Not
 // for one we disposed of - no signature is needed then.
+// ---- Found with no problem: the customer signs on collection -----------------
+// John, 9 Dec 2026. "Save - No Problem" machines go back free, and the customer
+// signs in the app when they collect them - once, for all of them on the slip.
+// The slip cannot close until they have; the server refuses the same.
+function csNoIssueHtml(slip) {
+  const ms = (slip.machines || []).filter(isNoIssue);
+  if (!ms.length || slip.status === "CLOSED") return "";
+  const all = ms.every((m) => m.no_issue_signed);
+  const sig = slip.collection_signature;
+  return `<div class="cs-collect cs-noissue"><div class="cs-collect-q">${escapeHtml(tr("No problem found - the customer signs when they collect"))}</div>${
+    ms.map((m) => `<div class="cs-noissue-row">
+        <span class="cs-collect-name">${escapeHtml(machineLabel(slip, m))}</span>
+        <span class="cs-cond-sign${m.no_issue_signed ? "" : " cs-cond-unsigned"}">${escapeHtml(tr(m.no_issue_signed ? "Signed" : "Not signed yet"))}</span>
+      </div>`).join("")}${
+    all && sig ? `<div class="cs-cond-note">${escapeHtml(tr("Signed"))} ${escapeHtml(formatDate(sig.signed_at) || "")}${sig.signed_by ? ` · ${escapeHtml(sig.signed_by)}` : ""}</div>` : ""}
+    <button type="button" class="btn-secondary cs-sign" id="cs-noissue-sign">${escapeHtml(tr(all ? "Sign again" : "Take the signature"))}</button>
+  </div>`;
+}
+function wireCsNoIssue(slip) {
+  const b = $("cs-noissue-sign");
+  if (b) b.addEventListener("click", () =>
+    openCollectionSignature(slip, async () => { await onCloseSlipChosen(slip.slip_number); }));
+}
+
 function csSignButton(m) {
   if (!m || m.state !== "CONDEMNED" || m.disposal === "DISPOSED") return "";
   return `<button type="button" class="btn-secondary cs-sign" data-sign="${m.id}">${

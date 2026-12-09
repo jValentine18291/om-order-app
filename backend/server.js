@@ -2150,6 +2150,31 @@ app.get("/api/slips/:slip/machines/:id/condemn-signature", async (req, res) => {
   }
 });
 
+// THE CUSTOMER SIGNING ON COLLECTION (John, 9 Dec 2026): once per slip, for
+// the machines found with no problem. Taken in Close Service; the slip cannot
+// close without it while such a machine is on it.
+app.post("/api/slips/:slip/collection-signature", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const slip = await data.slips.setCollectionSignature(req.params.slip, {
+      image: body.image, who: body.who || "",
+    });
+    res.status(201).json(slip);
+  } catch (err) {
+    console.error("[POST collection-signature]", err.message);
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.get("/api/slips/:slip/collection-signature", async (req, res) => {
+  try {
+    res.json(await data.slips.getCollectionSignature(req.params.slip));
+  } catch (err) {
+    console.error("[GET collection-signature]", err.message);
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 // Find Part: stock card for one part (code, description, shelf, balance qty).
 app.get("/api/part-stock/:code", async (req, res) => {
   try {

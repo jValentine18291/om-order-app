@@ -830,6 +830,19 @@
     "Save – not done yet": "保存 · 未完成",
     "Save – fully repaired": "保存 · 已修好",
     "Save – send for quotation": "保存 · 送去报价",
+    // Save - No Problem (John, 9 Dec 2026): checked, nothing wrong.
+    "Save – No Problem": "保存 · 没有问题",
+    "Save with no problem found?": "确定保存为没有问题？",
+    "No problem found - free of charge. The customer signs in the app when they collect it.":
+      "没有问题 - 免费。客户取机时在 app 上签名。",
+    "Saved · no problem found": "已保存 · 没有问题",
+    "No problem found": "没有问题",
+    "Save - No Problem is only for a machine with no parts or labour on it.":
+      "“保存 · 没有问题”只适用于没有零件或人工费的机器。",
+    "No problem found - the customer signs when they collect": "没有问题 - 客户取机时签名",
+    "Customer signature — collection": "客户签名 — 取机",
+    "By signing, the customer confirms they have collected": "客户签名确认已取回",
+    "No problem was found and nothing was charged.": "检查后没有问题，不收费。",
     "Save and keep it in progress?": "确定保存，并保持进行中？",
     "Save and mark it fully repaired?": "确定保存，并标记为已修好？",
     "Save and send it for quotation?": "确定保存，并送去报价？",

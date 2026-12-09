@@ -852,6 +852,21 @@ try {
   console.error("[db] submit_id migration check failed:", e.message);
 }
 
+// THE CUSTOMER SIGNING ON COLLECTION for machines found with no problem (John,
+// 9 Dec 2026). One per slip - the customer signs once for all of them, in
+// Close Service - and machine_ids says which machines that signature covered,
+// so a machine marked "no problem" after they signed still needs one.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS slip_collection_signatures (
+    slip_id     INTEGER PRIMARY KEY,
+    image       TEXT NOT NULL,
+    machine_ids TEXT NOT NULL DEFAULT '[]',   -- JSON list of slip_machines.id
+    signed_at   TEXT DEFAULT (datetime('now', 'localtime')),
+    signed_by   TEXT DEFAULT '',              -- the staff member holding the phone
+    FOREIGN KEY (slip_id) REFERENCES service_slips(id) ON DELETE CASCADE
+  );
+`);
+
 // Migration: a note against the slip's own parts.
 //
 // ONE note for the whole group, the way a machine has one repair comment, and
@@ -1608,6 +1623,11 @@ try {
   // technician. The Sales Order says so - "*No servicing (FOC)", or "*FOC"
   // under the technician's note - for as long as the machine is still $0.
   if (!rcols.includes("foc")) db.exec("ALTER TABLE slip_machines ADD COLUMN foc INTEGER DEFAULT 0");
+  // NO PROBLEM FOUND (9 Dec 2026, John): the technician's "Save - No Problem".
+  // Always with foc = 1 - nothing was done and nothing is charged - and its
+  // own flag because the paperwork says something different: "*No issue
+  // found (FOC)", and the customer signs for it when they collect.
+  if (!rcols.includes("no_issue")) db.exec("ALTER TABLE slip_machines ADD COLUMN no_issue INTEGER DEFAULT 0");
   // THE REPAIR COMMENT IN ENGLISH, for the Quotation only (12 Oct 2026, John).
   // Technicians often write in Chinese; Sales type the English on the Send
   // Quotation sheet. comment_en_src is the comment it was written for, so a

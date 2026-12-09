@@ -3558,6 +3558,9 @@ input.spk-qty{width:84px;flex:0 0 auto;text-align:right;
 .mm-save-btn { width: 100%; }
 .mm-save-quote { background: #C97A00; border-color: #C97A00; }
 .mm-save-quote:active { background: #A86300; }
+/* Save - No Problem: yellow with black lettering, John's colours (9 Dec 2026). */
+.mm-save-noissue { background: #FFD21F; border-color: #FFD21F; color: #111; }
+.mm-save-noissue:active { background: #F2C200; }
 .mm-save-btn:disabled { opacity: .45; cursor: not-allowed; }
 .mm-save-hint {
   margin-top: 6px; font-size: .8rem; line-height: 1.4; color: #8a5a00;
@@ -3914,3 +3917,9 @@ details.vs-machine[open] > summary.vs-machine-name {
   border: 1px solid #E0A22A; background: #FFF6E5; color: #8A5B00;
   font: inherit; font-weight: 700; cursor: pointer;
 }
+
+/* ---- Close Service: machines found with no problem (9 Dec 2026) ---------- */
+.cs-noissue { border-color: #F2C200; background: #FFFBEA; }
+.cs-noissue .cs-collect-q { color: #6B5300; }
+.cs-noissue-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: .9rem; }
+.cs-noissue .cs-sign { margin-top: 8px; width: 100%; }

@@ -91,6 +91,7 @@
 .btn-primary { --e: #05555a; box-shadow: 0 var(--d) 0 var(--e), 0 8px 14px -4px rgba(4, 90, 80, .35); }
 .btn-primary:active { filter: none; }
 .mm-save-quote { --e: #8a5300; }
+.mm-save-noissue { --e: #a88700; }
 .btn-secondary { --e: #b9c9c0; }
 
 .slip-card, .slip-result, .machine-btn, .home-btn, .staff-btn,

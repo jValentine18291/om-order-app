@@ -86,6 +86,9 @@ module.exports = {
     // The customer's own signature on a machine being condemned.
     setCondemnSignature: (...a) => dataRepo.slips.setCondemnSignature(...a),
     getCondemnSignature: (...a) => dataRepo.slips.getCondemnSignature(...a),
+    // The customer signing on collection for "No Problem" machines (9 Dec 2026).
+    setCollectionSignature: (...a) => dataRepo.slips.setCollectionSignature(...a),
+    getCollectionSignature: (...a) => dataRepo.slips.getCollectionSignature(...a),
     // Why a machine cannot go on a Sales Order yet - the picker and the server
     // refuse with the same sentence.
     quoteBlockReason: (...a) => dataRepo.slips.quoteBlockReason(...a),
