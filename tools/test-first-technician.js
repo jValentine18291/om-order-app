@@ -79,7 +79,15 @@ const part = (id, tech) => data.slips.addPartToMachine(id,
   check("go-ahead too", translate("Repair: HBZ260EZ - 1/2 · XL", "zh"), "可以维修：HBZ260EZ - 1/2 · XL");
   const server = require("fs").readFileSync(path.resolve(__dirname, "..", "backend", "server.js"), "utf8");
   check("the server puts them there",
-    /const whose = techs\.length \? ` · \$\{techs\.join\(", "\)\}` : "";[\s\S]{0,200}title: `\$\{state === "TO_REPAIR" \? "Repair" : "Condemn"\}: \$\{desc\}\$\{whose\}`/.test(server), true);
+    /const whose = names\.length \? ` · \$\{names\.join\(", "\)\}` : "";[\s\S]{0,200}title: `\$\{state === "TO_REPAIR" \? "Repair" : "Condemn"\}: \$\{desc\}\$\{whose\}`/.test(server), true);
+
+  // BY NAME, not initials (John, 10 Dec 2026), and the salesperson is gone.
+  console.log("\n-- by name --");
+  check("initials become names", data.slips.technicianNames(["WJ", "XL", "KM", "R"]), ["文建", "小刘", "康民", "Ray"]);
+  check("unknown initials stay as they are", data.slips.technicianNames(["ZZ"]), ["ZZ"]);
+  check("nobody, nobody named", data.slips.technicianNames([]), []);
+  check("the salesperson is not in the go-ahead",
+    /body: `\$\{slip\.slip_number\} · \$\{slip\.company\} · the customer says \$\{said\}`,/.test(server), true);
 
   console.log(failures ? `\n${failures} FAILED` : "\nAll passed.");
   process.exit(failures ? 1 : 0);

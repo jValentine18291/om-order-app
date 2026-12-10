@@ -2524,16 +2524,15 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
       const said = state === "TO_REPAIR" ? "go ahead with the repair"
         : preRepaired ? "no - remove the parts before it goes back"
         : "do not repair - condemn it";
-      // Who confirmed it, in brackets, so they know who to ask.
-      const by = actor && actor.who ? ` (${actor.who})` : "";
-      // And WHOSE machine it is, by initials, in the title (John, 28 Oct 2026):
-      // a phone that is shared, a message passed on, or one sent to every
-      // technician because nobody had started it, says who it is for. Those
-      // last name nobody - there is nobody to name.
-      const whose = techs.length ? ` · ${techs.join(", ")}` : "";
+      // WHOSE machine it is, by name, in the title (John, 28 Oct 2026; names
+      // not initials, 10 Dec 2026). Sent to everyone because nobody started
+      // it: no name. The salesperson is no longer named - John, 10 Dec 2026:
+      // theirs read as the technician's.
+      const names = data.slips.technicianNames(techs);
+      const whose = names.length ? ` · ${names.join(", ")}` : "";
       await push.notifyTechs(pushDb, techs, {
         title: `${state === "TO_REPAIR" ? "Repair" : "Condemn"}: ${desc}${whose}`,
-        body: `${slip.slip_number} · ${slip.company} · the customer says ${said}${by}`,
+        body: `${slip.slip_number} · ${slip.company} · the customer says ${said}`,
         slip: slip.slip_number,
         // Tapping opens this slip at this machine (sw.js), not the quote list
         // technicians cannot use.

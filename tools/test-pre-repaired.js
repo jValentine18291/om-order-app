@@ -113,6 +113,9 @@ const answer = (no, id, state, role = "sales", who = "CA") =>
   check("the yes puts it In Progress, as before", machine(r.body, c.id).state, "TO_REPAIR");
   check("and the technician is told to go ahead",
     sent.map((x) => [x.to, /go ahead with the repair/.test(x.body)]), [["techs:WJ", true]]);
+  check("naming the technician, not the salesperson (John, 10 Dec 2026)",
+    sent.map((x) => [x.title, x.body]),
+    [["Repair: 353 Chainsaw - 1/1 · 文建", `${c.no} · NO CO · the customer says go ahead with the repair`]]);
 
   console.log("\n-- Yes, but nothing recorded --");
   const e = await data.slips.createSlip({ company: "EMPTY", contact_name: "A", contact_number: "1", signature: sig,

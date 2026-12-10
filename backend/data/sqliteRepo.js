@@ -4029,6 +4029,19 @@ function technicianCodes() {
   } catch (_) { return new Set(); }
 }
 
+// Initials to the technicians' own names (WJ -> 文建), for the notification
+// (John, 10 Dec 2026: "WJ" at the end of the title went unnoticed). Initials
+// with no name on the people list stay as they are.
+function technicianNames(codes) {
+  let byCode = new Map();
+  try {
+    byCode = new Map(db.prepare(
+      "SELECT tech, name FROM app_users WHERE role = 'tech' AND TRIM(IFNULL(tech, '')) != ''"
+    ).all().map((r) => [String(r.tech).trim(), String(r.name || "").trim()]));
+  } catch (_) { /* no users table */ }
+  return (codes || []).map((c) => byCode.get(String(c).trim()) || String(c).trim());
+}
+
 function firstTechnicianForMachine(machineId) {
   // No users table: take any initials.
   const techCodes = technicianCodes();
@@ -4054,6 +4067,7 @@ function firstTechnicianForMachine(machineId) {
 
 const slips = {
   firstTechnicianForMachine,
+  technicianNames,
   poTracking, poStatus, setPoStatus, PO_STATUSES,
   listShipments, getShipment, createShipment, updateShipment,
   allocatedByPo, receivedByPo, shipmentsForPo, SHIPMENT_STATUSES, DESTINATIONS,

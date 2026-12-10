@@ -106,6 +106,7 @@ module.exports = {
     reopenMachine: (...a) => dataRepo.slips.reopenMachine(...a),
     techniciansForMachine: (...a) => dataRepo.slips.techniciansForMachine(...a),
     firstTechnicianForMachine: (...a) => dataRepo.slips.firstTechnicianForMachine(...a),
+    technicianNames: (...a) => dataRepo.slips.technicianNames(...a),
     createSlipOrder: (...a) => dataRepo.slips.createSlipOrder(...a),
     quotationForSlip: (...a) => dataRepo.slips.quotationForSlip(...a),
     issueQuotation: (...a) => dataRepo.slips.issueQuotation(...a),
