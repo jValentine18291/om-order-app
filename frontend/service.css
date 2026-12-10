@@ -1568,7 +1568,8 @@ body.signin-brand .topbar .pill {
 }
 .sl-part { padding: 4px 9px; }
 .sl-more { flex: 0 0 auto; font-size: .72rem; font-weight: 700; color: var(--ink-faint); }
-.slip-results .slip-result.sl-edged {
+.slip-results .slip-result.sl-edged,
+#os-slip-list .slip-card.sl-edged {
   border-left-color: transparent;
   background-image: linear-gradient(var(--sl1) 50%, var(--sl2) 50%);
   background-size: 5px 100%;

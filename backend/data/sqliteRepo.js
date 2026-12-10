@@ -582,7 +582,21 @@ function listSlips(statusFilter = "active") {
   // waiting - it is when the machine last moved, which for one sitting on
   // Sales' list is when it was sent to them.
   // foc and no_issue for the FOC label Close Service lists by (9 Dec 2026).
-  const getMachines = db.prepare("SELECT id, machine_desc, state, disposal, converted_at, decided_at, IFNULL(foc, 0) AS foc, IFNULL(no_issue, 0) AS no_issue, IFNULL(pre_repaired, 0) AS pre_repaired FROM slip_machines WHERE slip_id = ?");
+  // numbered and has_work for the slip labels Open Service now shows and
+  // filters by (John, 10 Dec 2026) - the same test as the slip search below.
+  const getMachines = db.prepare(
+    `SELECT m.id, m.machine_desc, m.state, m.disposal, m.converted_at, m.decided_at, IFNULL(m.foc, 0) AS foc,
+            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired,
+            CASE WHEN TRIM(IFNULL(m.so_number, '')) = '' THEN NULL
+                 WHEN EXISTS (SELECT 1 FROM orders o WHERE o.so_number = m.so_number
+                                 AND TRIM(IFNULL(o.closing_ref, '')) != '') THEN 1
+                 ELSE 0 END AS numbered,
+            CASE WHEN IFNULL(m.labour_charge, 0) > 0
+                   OR TRIM(IFNULL(m.repair_comment, '')) != ''
+                   OR EXISTS (SELECT 1 FROM machine_parts p WHERE p.machine_id = m.id)
+                 THEN 1 ELSE 0 END AS has_work
+       FROM slip_machines m WHERE m.slip_id = ?`
+  );
   for (const r of rows) r.machines = getMachines.all(r.id);
   return rows.map(withQuoteCounts);
 }

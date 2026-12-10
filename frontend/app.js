@@ -3380,6 +3380,8 @@ async function enterOpenService() {
   session.technician = ""; session.pendingParts = [];
   slipScreenFrom = "open";
   $("os-slip-list").innerHTML = `<div class="fp-loading">Loading slips…</div>`;
+  osFilter = "all";
+  $("os-filters").innerHTML = "";
   try {
     session.allSlips = await api(`/api/slips?status=working`);
     renderSlipList();
@@ -3393,26 +3395,52 @@ async function enterOpenService() {
 // the company, or the paper booklet's number (John, 25 Nov 2026 - View Slips
 // and Close Service already found a slip by it, Open Service did not). The
 // numbers are matched with spaces taken out, as the server's search does.
+// THE FOUR CHIPS (John, 10 Dec 2026): the workshop's labels from View Slips,
+// always all four so they never move, All first and picked on every visit.
+// A slip with machines at two stages is under both, as in View Slips. The
+// chips count what the search box left.
+const OS_FILTER_KEYS = ["quote", "cust", "work", "new"];
+let osFilter = "all";
+function drawOsFilters(list) {
+  const box = $("os-filters");
+  const chip = (key, label, n) =>
+    `<button type="button" class="pu-chip${osFilter === key ? " pu-chip-on" : ""}" data-filter="${escapeAttr(key)}">${escapeHtml(label)} <b>${n}</b></button>`;
+  box.innerHTML = chip("all", "All", list.length) + OS_FILTER_KEYS.map((k) => {
+    const l = SLIP_LABEL_BY_KEY[k];
+    return chip(k, slipLabelText(l, false), list.filter((s) => slipLabels(s).includes(k)).length);
+  }).join("");
+  // Named from the label table in the app's language already.
+  box.querySelectorAll("[data-filter]").forEach((b) => {
+    if (b.dataset.filter !== "all") b.setAttribute("data-no-i18n", "");
+    b.addEventListener("click", () => { osFilter = b.dataset.filter; renderSlipList(); });
+  });
+}
+
 function renderSlipList() {
   const q = ($("os-search").value || "").trim().toLowerCase();
   const qn = q.replace(/\s+/g, "");
-  const list = (session.allSlips || []).filter((s) =>
+  const found = (session.allSlips || []).filter((s) =>
     !q || s.slip_number.includes(qn) ||
     (!!qn && String(s.physical_ss || "").includes(qn)) ||
     (s.company || "").toLowerCase().includes(q)
   );
+  drawOsFilters(found);
+  const list = osFilter === "all" ? found : found.filter((s) => slipLabels(s).includes(osFilter));
   const wrap = $("os-slip-list");
   if (!list.length) {
-    wrap.innerHTML = `<div class="fp-empty">${q ? "No slips match" : "No open slips"}</div>`;
+    wrap.innerHTML = `<div class="fp-empty">${
+      osFilter !== "all" && found.length ? "No slips under this filter" : q ? "No slips match" : "No open slips"}</div>`;
     return;
   }
   // Newest first
   const sorted = [...list].sort((a, b) => b.slip_number.localeCompare(a.slip_number));
-  wrap.innerHTML = sorted.map((s) => `
-    <button type="button" class="slip-card" data-slip="${escapeAttr(s.slip_number)}">
+  wrap.innerHTML = sorted.map((s) => {
+    const edge = slipLabelEdge(s);
+    return `
+    <button type="button" class="slip-card${edge ? " sl-edged" : ""}"${edge ? ` style="${edge}"` : ""} data-slip="${escapeAttr(s.slip_number)}">
       <div class="slip-card-top">
         <strong>${escapeHtml(s.slip_number)}</strong>
-        <span class="vs-status vs-${escapeAttr(s.status)}">${escapeHtml(STATUS_LABEL[s.status] || s.status)}</span>
+        ${slipLabelPill(s, "vs-status")}
       </div>
       <div class="slip-card-co">${escapeHtml(s.company)}</div>
       <div class="slip-card-sub"><span>${(s.machines || []).length} machine${(s.machines || []).length === 1 ? "" : "s"}</span>${s.created_at ? " · " + escapeHtml(formatDate(s.created_at)) : ""}${
@@ -3426,7 +3454,8 @@ function renderSlipList() {
         })()
       }</div>
       ${quotePills(s)}
-    </button>`).join("");
+    </button>`;
+  }).join("");
   wrap.querySelectorAll(".slip-card").forEach((btn) =>
     btn.addEventListener("click", () => onSlipChosen(btn.dataset.slip))
   );
