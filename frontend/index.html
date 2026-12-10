@@ -1088,6 +1088,27 @@
     </div>
   </div>
 
+  <!-- Sent for quotation: already repaired? (John, 10 Dec 2026). Yes or No,
+       and the X is "not now" - nothing is saved. -->
+  <div class="modal-overlay" id="rq-modal" style="display:none">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <strong>Is this machine already repaired?</strong>
+          <div class="mm-sub" id="rq-sub"></div>
+        </div>
+        <button class="modal-x" id="rq-x" type="button" aria-label="Close">&#10005;</button>
+      </div>
+      <div class="modal-body">
+        <p class="nsm-hint" id="rq-hint">Yes: when the customer agrees, it is marked Repaired and Sales create the Sales Order. No: the technician is told when the customer agrees.</p>
+        <div class="rq-btns">
+          <button class="btn-primary" id="rq-yes" type="button">Yes</button>
+          <button class="btn-secondary" id="rq-no" type="button">No</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- The question asked before anything goes to a customer. Filled in by
        confirmAction() in app.js, which also explains why this is a sheet of
        our own rather than a confirm(). -->

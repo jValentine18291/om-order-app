@@ -2395,10 +2395,12 @@ app.post("/api/machines/:machineId/finish", async (req, res) => {
 app.post("/api/machines/:machineId/save", async (req, res) => {
   try {
     const machineId = Number(req.params.machineId);
-    const { outcome = "", who = "", foc = false } = req.body || {};
+    const { outcome = "", who = "", foc = false, pre_repaired = false } = req.body || {};
     // foc: "fully repaired", free of charge, confirmed by the technician on a
     // machine that comes to $0 (9 Oct 2026, John).
-    const result = await data.slips.saveMachineWork(machineId, outcome, who, { foc: foc === true });
+    // pre_repaired: sent for quotation already repaired (10 Dec 2026, John).
+    const result = await data.slips.saveMachineWork(machineId, outcome, who,
+      { foc: foc === true, preRepaired: pre_repaired === true });
     res.json(result);
 
     const slip = result && result.slip;
@@ -2452,10 +2454,12 @@ app.patch("/api/machines/:machineId/labour", async (req, res) => {
 // them; the technicians who worked on THAT machine are told when the answer
 // comes back, because a slip may hold another machine that is nothing to do
 // with them and a notification everyone gets is one nobody reads.
-async function notifyStateChange(slip, machineId, before, state, actor = {}) {
+async function notifyStateChange(slip, machineId, before, state, actor = {}, { preRepaired = false, landed = state } = {}) {
   try {
     const m = (slip.machines || []).find((x) => x.id === machineId);
     const desc = m ? m.machine_desc : "machine";
+    // The customer said yes to a machine already repaired: it is finished now.
+    const finishedByYes = preRepaired && state === "TO_REPAIR" && landed === "REPAIRED";
 
     // A TECHNICIAN GAVE THE CUSTOMER'S ANSWER (1 Oct 2026). Sales hear about
     // it - they were not on the call, and they are the ones who invoice the
@@ -2466,7 +2470,9 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}) {
       if (state === "TO_REPAIR" && (before === "AWAITING_QUOTE" || before === "QUOTED")) {
         await push.notify(pushDb, QUOTE_NOTIFY_ROLES, {
           title: `Proceed: ${desc}`,
-          body: `${slip.slip_number} · ${slip.company} · ${by}: customer agreed, repair going ahead`,
+          body: `${slip.slip_number} · ${slip.company} · ${by}: ` + (finishedByYes
+            ? "customer agreed - already repaired, ready for the Sales Order"
+            : "customer agreed, repair going ahead"),
           slip: slip.slip_number,
           open: "slip",
         });
@@ -2504,6 +2510,8 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}) {
     // waiting on. Deciding to repair a machine nobody quoted is not news.
     const answered = (before === "QUOTED" || before === "AWAITING_QUOTE") &&
                      (state === "TO_REPAIR" || state === "CONDEMNED");
+    // Already repaired: the yes needs nobody in the workshop (John, 10 Dec 2026).
+    if (answered && finishedByYes) return;
     if (answered) {
       // GO AHEAD goes to the technician who FIRST worked on the machine - John,
       // 6 Oct 2026 - with nobody recorded, every technician. A condemning still
@@ -2511,6 +2519,11 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}) {
       const techs = state === "TO_REPAIR"
         ? [data.slips.firstTechnicianForMachine(machineId)].filter(Boolean)
         : await data.slips.techniciansForMachine(machineId);
+      // Repaired before it was quoted, then declined (10 Dec 2026): the parts
+      // come off before it goes back.
+      const said = state === "TO_REPAIR" ? "go ahead with the repair"
+        : preRepaired ? "no - remove the parts before it goes back"
+        : "do not repair - condemn it";
       // Who confirmed it, in brackets, so they know who to ask.
       const by = actor && actor.who ? ` (${actor.who})` : "";
       // And WHOSE machine it is, by initials, in the title (John, 28 Oct 2026):
@@ -2520,9 +2533,7 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}) {
       const whose = techs.length ? ` · ${techs.join(", ")}` : "";
       await push.notifyTechs(pushDb, techs, {
         title: `${state === "TO_REPAIR" ? "Repair" : "Condemn"}: ${desc}${whose}`,
-        body: `${slip.slip_number} · ${slip.company} · the customer says ${
-          state === "TO_REPAIR" ? "go ahead with the repair" : "do not repair - condemn it"
-        }${by}`,
+        body: `${slip.slip_number} · ${slip.company} · the customer says ${said}${by}`,
         slip: slip.slip_number,
         // Tapping opens this slip at this machine (sw.js), not the quote list
         // technicians cannot use.
@@ -2592,7 +2603,14 @@ async function handleMachineState(req, res) {
       role: String((req.user && req.user.role) || (req.body || {}).role || ""),
       who: String((req.body || {}).who || "").trim(),
     };
-    notifyStateChange(slip, machineId, before ? before.state : "", state, actor);
+    // What it actually became, and whether it was already repaired: the
+    // customer's yes to one of those finishes it, and nobody in the workshop
+    // has anything to do (10 Dec 2026).
+    const after = ((slip && slip.machines) || []).find((m) => m.id === machineId);
+    notifyStateChange(slip, machineId, before ? before.state : "", state, actor, {
+      preRepaired: !!(before && Number(before.pre_repaired) === 1),
+      landed: after ? after.state : state,
+    });
   } catch (err) {
     if (err.status === 400 || err.status === 404 || err.status === 409) return res.status(err.status).json({ error: err.message });
     console.error("[PATCH /api/slips/:slip/machines/:id/state]", err);

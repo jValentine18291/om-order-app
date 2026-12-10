@@ -830,6 +830,14 @@
     "Save – not done yet": "保存 · 未完成",
     "Save – fully repaired": "保存 · 已修好",
     "Save – send for quotation": "保存 · 送去报价",
+    // Sent for quotation, already repaired? (John, 10 Dec 2026)
+    "Is this machine already repaired?": "这台机器已经修好了吗？",
+    "Yes": "是",
+    "No": "否",
+    "Yes: when the customer agrees, it is marked Repaired and Sales create the Sales Order. No: the technician is told when the customer agrees.":
+      "是：客户同意后，会标记为已修好，由销售开销售单。否：客户同意后会通知技术员。",
+    "Already repaired. When the customer agrees it is marked Repaired, and Sales create the Sales Order.":
+      "已经修好。客户同意后会标记为已修好，由销售开销售单。",
     // Save - No Problem (John, 9 Dec 2026): checked, nothing wrong.
     "Save – No Problem": "保存 · 没有问题",
     "Save with no problem found?": "确定保存为没有问题？",

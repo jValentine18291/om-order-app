@@ -582,7 +582,7 @@ function listSlips(statusFilter = "active") {
   // waiting - it is when the machine last moved, which for one sitting on
   // Sales' list is when it was sent to them.
   // foc and no_issue for the FOC label Close Service lists by (9 Dec 2026).
-  const getMachines = db.prepare("SELECT id, machine_desc, state, disposal, converted_at, decided_at, IFNULL(foc, 0) AS foc, IFNULL(no_issue, 0) AS no_issue FROM slip_machines WHERE slip_id = ?");
+  const getMachines = db.prepare("SELECT id, machine_desc, state, disposal, converted_at, decided_at, IFNULL(foc, 0) AS foc, IFNULL(no_issue, 0) AS no_issue, IFNULL(pre_repaired, 0) AS pre_repaired FROM slip_machines WHERE slip_id = ?");
   for (const r of rows) r.machines = getMachines.all(r.id);
   return rows.map(withQuoteCounts);
 }
@@ -2453,7 +2453,7 @@ function searchSlips(query = "", scope = "all", limit = 20) {
   // Not started from In Progress, by the same test slipHasWork uses.
   const getMachines = db.prepare(
     `SELECT m.id, m.machine_desc, m.state, m.disposal, m.converted_at, m.decided_at, IFNULL(m.foc, 0) AS foc,
-            IFNULL(m.no_issue, 0) AS no_issue,
+            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired,
             CASE WHEN TRIM(IFNULL(m.so_number, '')) = '' THEN NULL
                  WHEN EXISTS (SELECT 1 FROM orders o WHERE o.so_number = m.so_number
                                  AND TRIM(IFNULL(o.closing_ref, '')) != '') THEN 1
@@ -3426,7 +3426,14 @@ function setMachineState(slipNumber, machineId, state, who = "", { reason, note 
   // because "In Progress" is reached two other ways as well - a technician
   // saving half-done work, or taking back a finished tick - and on a
   // quote-first slip only the answered kind may be marked fully repaired.
-  const approved = (machine.state === "QUOTED" || machine.state === "AWAITING_QUOTE") && st === "TO_REPAIR";
+  let approved = (machine.state === "QUOTED" || machine.state === "AWAITING_QUOTE") && st === "TO_REPAIR";
+  // ALREADY REPAIRED (10 Dec 2026, John): the customer's yes to a machine the
+  // technician finished before it was quoted finishes it. Repaired, with the
+  // approval recorded, and the workshop has nothing more to do.
+  let target = st;
+  if (approved && Number(machine.pre_repaired) === 1) target = "REPAIRED";
+  // The question only means anything while the machine is out for quoting.
+  const keepPre = target === "AWAITING_QUOTE" || target === "QUOTED";
   const unapproved = st === "AWAITING_QUOTE" || st === "RECEIVED";
   // Condemning records why; leaving CONDEMNED clears it, like the disposal.
   // In the same statement as the state, so the history trigger sees it.
@@ -3441,8 +3448,9 @@ function setMachineState(slipNumber, machineId, state, who = "", { reason, note 
             ${approved ? ", quote_approved_at = datetime('now','localtime'), quoted_fp = ?" : ""}
             ${unapproved ? ", quote_approved_at = '', quoted_fp = ''" : ""}
             ${touchReason ? ", condemn_reason = ?, condemn_note = ?" : ""}
+            ${keepPre ? "" : ", pre_repaired = 0"}
       WHERE id = ?`
-  ).run(...[st, String(who || "").trim(),
+  ).run(...[target, String(who || "").trim(),
             ...(approved ? [quoteFingerprint(machine.id)] : []),
             ...(touchReason ? [condemnReason, condemnNote] : []), machine.id]);
   deriveSlipStatus(slip.id);
@@ -3658,7 +3666,7 @@ function machineCharge(machine) {
   return (Number(machine.labour_charge) || 0) + (Number(parts) || 0);
 }
 
-function saveMachineWork(machineId, outcome, who = "", { foc = false } = {}) {
+function saveMachineWork(machineId, outcome, who = "", { foc = false, preRepaired = false } = {}) {
   const how = String(outcome || "").toLowerCase();
   if (!SAVE_OUTCOMES.has(how)) { const e = new Error("Say what the save means."); e.status = 400; throw e; }
   const machine = db.prepare("SELECT * FROM slip_machines WHERE id = ?").get(machineId);
@@ -3673,10 +3681,12 @@ function saveMachineWork(machineId, outcome, who = "", { foc = false } = {}) {
       const e = new Error("This machine is past quoting."); e.status = 409; throw e;
     }
     const moved = machine.state !== "AWAITING_QUOTE";
-    return {
-      slip: moved ? setMachineState(slip.slip_number, machine.id, "AWAITING_QUOTE", who) : getSlip(slip.slip_number),
-      moved, state: "AWAITING_QUOTE",
-    };
+    if (moved) setMachineState(slip.slip_number, machine.id, "AWAITING_QUOTE", who);
+    // "Is this machine already repaired?" (10 Dec 2026). Yes counts only with
+    // something on it for Sales to price - the app does not ask otherwise.
+    db.prepare("UPDATE slip_machines SET pre_repaired = ? WHERE id = ?")
+      .run(preRepaired && machineHasWork(machine.id) ? 1 : 0, machine.id);
+    return { slip: getSlip(slip.slip_number), moved, state: "AWAITING_QUOTE" };
   }
 
   if (how === "no_issue") {
@@ -3815,6 +3825,7 @@ function setAllMachineStates(slipNumber, state, who = "") {
     "UPDATE slip_machines SET quote_approved_at = datetime('now','localtime'), quoted_fp = ? WHERE id = ?"
   );
   const withdraw = db.prepare("UPDATE slip_machines SET quote_approved_at = '', quoted_fp = '' WHERE id = ?");
+  const clearPre = db.prepare("UPDATE slip_machines SET pre_repaired = 0 WHERE id = ?");
   // "Quote all" leaves alone a machine whose quote was approved and has not
   // changed since - the rule requoteBlockReason() states - as it already
   // leaves the finished ones. If that is every machine it would have moved,
@@ -3829,7 +3840,12 @@ function setAllMachineStates(slipNumber, state, who = "") {
   const tx = db.transaction(() => {
     for (const m of moving) {
       if (m.state === st) continue;
-      upd.run(st, String(who || "").trim(), m.id);
+      // Already repaired before it was quoted: the yes finishes it, as it
+      // does one machine at a time (10 Dec 2026).
+      const quoting = m.state === "QUOTED" || m.state === "AWAITING_QUOTE";
+      const to = st === "TO_REPAIR" && quoting && Number(m.pre_repaired) === 1 ? "REPAIRED" : st;
+      upd.run(to, String(who || "").trim(), m.id);
+      if (to !== "AWAITING_QUOTE" && to !== "QUOTED") clearPre.run(m.id);
       if (st === "TO_REPAIR" && (m.state === "QUOTED" || m.state === "AWAITING_QUOTE")) approve.run(quoteFingerprint(m.id), m.id);
       if (st === "AWAITING_QUOTE" || st === "RECEIVED") withdraw.run(m.id);
     }

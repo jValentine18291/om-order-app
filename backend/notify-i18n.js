@@ -54,6 +54,9 @@ const PATTERNS = [
   [/^(.+) · (.+) · the customer says do not repair - condemn it \((.+)\)$/, "$1 · $2 · 客户不维修，要报废（$3）"],
   [/^(.+) · (.+) · the customer says go ahead with the repair$/, "$1 · $2 · 客户同意维修"],
   [/^(.+) · (.+) · the customer says do not repair - condemn it$/, "$1 · $2 · 客户不维修，要报废"],
+  // Already repaired when it was quoted, then declined (10 Dec 2026).
+  [/^(.+) · (.+) · the customer says no - remove the parts before it goes back \((.+)\)$/, "$1 · $2 · 客户不要维修 - 送回前请拆下零件（$3）"],
+  [/^(.+) · (.+) · the customer says no - remove the parts before it goes back$/, "$1 · $2 · 客户不要维修 - 送回前请拆下零件"],
 
   // ---- Sales' own, for an admin who has chosen Chinese --------------------
   [/^Condemned: (.+)$/, "已报废：$1"],

@@ -1173,7 +1173,9 @@ function confirmLines(question, lines) {
 // A machine on its way from one status to another.
 function confirmStateChange(machine, to) {
   const from = (MACHINE_STATE[machine && machine.state] || {}).label || "";
-  const next = (MACHINE_STATE[to] || {}).label || to;
+  // Already repaired: the customer's yes finishes it (10 Dec 2026).
+  const lands = to === "TO_REPAIR" && isPreRepaired(machine) ? "REPAIRED" : to;
+  const next = (MACHINE_STATE[lands] || {}).label || lands;
   return confirmLines("Change this machine's status?", [
     machineTitle(machine),
     from ? trLabel("Now", from) : "",
@@ -1717,6 +1719,16 @@ function machineStatus(m) {
   return MACHINE_STATE[m && m.state] || { label: (m && m.state) || "", cls: "mq-none" };
 }
 
+// Sent for quotation already repaired (John, 10 Dec 2026): a second pill
+// beside "Waiting to quote" / "Waiting on customer", so Sales can tell the
+// customer it is done and nobody in the workshop starts it again.
+const isPreRepaired = (m) => !!m && Number(m.pre_repaired) === 1 &&
+  (m.state === "AWAITING_QUOTE" || m.state === "QUOTED");
+function preRepairedPill(m) {
+  return isPreRepaired(m)
+    ? ` <span class="machine-quote mq-repaired">${escapeHtml(tr("Repaired"))}</span>` : "";
+}
+
 function machinePill(m) {
   if (withCustomer(m)) {
     return ` <span class="machine-quote ${WITH_CUSTOMER.cls}">${escapeHtml(WITH_CUSTOMER.label)}</span>`;
@@ -1735,7 +1747,7 @@ function machinePill(m) {
   // it is left to the card rather than repeated as a pill.
   if (m.state === "RECEIVED") return "";
   if (isNoIssue(m)) return ` <span class="machine-quote ${NO_ISSUE.cls}">${escapeHtml(NO_ISSUE.label)}</span>`;
-  return ` <span class="machine-quote ${st.cls}">${escapeHtml(st.label)}</span>`;
+  return ` <span class="machine-quote ${st.cls}">${escapeHtml(st.label)}</span>` + preRepairedPill(m);
 }
 
 // ============================================================================
@@ -3732,7 +3744,7 @@ const SAVE_OUTCOME = {
   no_issue: { ask: "Save with no problem found?", will: "No problem found - free of charge. The customer signs in the app when they collect it.", done: "Saved · no problem found" },
 };
 
-function confirmSave(outcome) {
+function confirmSave(outcome, { preRepaired = false } = {}) {
   const m = session.extras ? null : currentMachine();
   const already = ((m && m.parts) || (session.extras && session.slip ? session.slip.extras || [] : []) || []).length;
   const parts = already + (session.pendingParts ? session.pendingParts.length : 0);
@@ -3750,6 +3762,7 @@ function confirmSave(outcome) {
   // the state any more: the technician chose it.
   const o = SAVE_OUTCOME[outcome];
   if (!session.extras && o) lines.push(tr(o.will));
+  if (preRepaired) lines.push(tr("Already repaired. When the customer agrees it is marked Repaired, and Sales create the Sales Order."));
 
   return confirmLines(session.extras ? "Save these parts?" : (o ? o.ask : "Save this machine?"), lines);
 }
@@ -3829,6 +3842,24 @@ function renderSaveBar() {
   if (hint) { hint.textContent = why; hint.style.display = why ? "" : "none"; }
 }
 
+// "Is this machine already repaired?" - true for Yes, false for No, null when
+// the sheet is closed without answering.
+function askPreRepaired(m) {
+  const modal = $("rq-modal");
+  $("rq-sub").textContent = machineTitle(m);
+  modal.style.display = "flex";
+  return new Promise((resolve) => {
+    const finish = (answer) => {
+      modal.style.display = "none";
+      $("rq-yes").onclick = $("rq-no").onclick = $("rq-x").onclick = null;
+      resolve(answer);
+    };
+    $("rq-yes").onclick = () => finish(true);
+    $("rq-no").onclick = () => finish(false);
+    $("rq-x").onclick = () => finish(null);
+  });
+}
+
 // `outcome` is false to close without saving, "extras" for the slip's own
 // parts, or one of progress / repaired / quote for a machine - the three
 // buttons. See SAVE_OUTCOME and renderSaveBar().
@@ -3855,7 +3886,18 @@ async function closeMachineModal(outcome) {
   // $0 because nobody has priced it, not because it is free.
   const foc = save && outcome === "repaired" && askFoc();
   if (foc === null) return;
-  if (save && !foc && !confirmSave(outcome)) return;
+  // SENT FOR QUOTATION, ALREADY REPAIRED? (John, 10 Dec 2026). Asked only
+  // when there is something on the machine for Sales to price.
+  let preRepaired = false;
+  if (save && outcome === "quote" && !session.extras) {
+    const m = currentMachine();
+    if (m && openMachineHasSomethingToQuote(m)) {
+      const answer = await askPreRepaired(m);
+      if (answer === null) return;          // closed: nothing saved
+      preRepaired = answer;
+    }
+  }
+  if (save && !foc && !confirmSave(outcome, { preRepaired })) return;
   if (save && session.extras) {
     // Nothing here is "repaired", so there is nothing to mark. The parts, and
     // the note that goes with them.
@@ -3886,7 +3928,7 @@ async function closeMachineModal(outcome) {
         await api(`/api/machines/${session.machineId}/save`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ outcome, who: initialsFor(getUser()), foc: !!foc }),
+          body: JSON.stringify({ outcome, who: initialsFor(getUser()), foc: !!foc, pre_repaired: preRepaired }),
         });
       } catch (e) {
         // The parts ARE saved by this point. Failing the whole Save over the
@@ -6337,7 +6379,7 @@ function renderMachineQuoteRow() {
   const decide = canDecide();
   let text, actions;
   if (m.state === "AWAITING_QUOTE") {
-    text = `<span class="machine-quote mq-need">Waiting to quote</span> Sales have been told about this machine.`;
+    text = `<span class="machine-quote mq-need">Waiting to quote</span>${preRepairedPill(m)} Sales have been told about this machine.`;
     // The answer, in the workshop's words: the customer either goes ahead or
     // the machine is condemned. Both tell the technicians who worked on THIS
     // machine - see notifyStateChange() - which is the point of asking here.
@@ -6347,7 +6389,7 @@ function renderMachineQuoteRow() {
     actions = [["TO_REPAIR", "Proceed with repair", "btn-secondary"]];
     if (decide) actions.unshift(["QUOTED", "Mark as quoted", "btn-secondary"]);
   } else if (m.state === "QUOTED") {
-    text = `<span class="machine-quote mq-done">Waiting on customer</span> Quoted; waiting for their answer.`;
+    text = `<span class="machine-quote mq-done">Waiting on customer</span>${preRepairedPill(m)} Quoted; waiting for their answer.`;
     // Sales get the answer AND a way to quote it again - a revised figure
     // after the customer pushes back is an ordinary thing, and before this the
     // only person who could re-send was somebody who could not answer.
@@ -6432,6 +6474,9 @@ function renderMachineQuoteRow() {
     actions = actions.concat([["CONDEMNED", "Condemn", "btn-secondary btn-condemn"]]);
   }
 
+  if (isPreRepaired(m)) {
+    text += ` <span class="mm-quote-note">${escapeHtml(tr("Already repaired. When the customer agrees it is marked Repaired, and Sales create the Sales Order."))}</span>`;
+  }
   state.innerHTML = text;
   btns.innerHTML = actions.map(([to, label, cls]) =>
     `<button type="button" class="${cls}" data-to="${escapeAttr(to)}">${escapeHtml(label)}</button>`).join("");
@@ -13117,7 +13162,9 @@ async function enterNeedToQuote() {
       // Machines are quoted one at a time now, so the count on its own would be
       // misleading: two machines, one waiting, reads as two to price.
       const waiting = all.filter((m) => m.state === state);
-      const list = (waiting.length ? waiting : all).map((m) => m.machine_desc);
+      const list = (waiting.length ? waiting : all).map((m) =>
+        escapeHtml(m.machine_desc) + (isPreRepaired(m)
+          ? `<span class="machine-quote mq-repaired mq-pre">${escapeHtml(tr("Repaired"))}</span>` : ""));
       const machines = all.length;
       // To quote: when the slip came in. Waiting on the customer: when it was
       // quoted, which is the date anyone ringing them will be asked about.
@@ -13134,7 +13181,7 @@ async function enterNeedToQuote() {
           ${pill}
         </div>
         <div class="slip-card-co">${escapeHtml(s.company)}</div>
-        <div class="slip-card-sub">${escapeHtml(list.join(", "))}${
+        <div class="slip-card-sub">${list.join(", ")}${
           // Its own span, like the count on the slip card: the translator works
           // one whole text node at a time, and glued to a machine's name and a
           // date this could never be seen.

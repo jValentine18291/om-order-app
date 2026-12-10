@@ -1628,6 +1628,11 @@ try {
   // own flag because the paperwork says something different: "*No issue
   // found (FOC)", and the customer signs for it when they collect.
   if (!rcols.includes("no_issue")) db.exec("ALTER TABLE slip_machines ADD COLUMN no_issue INTEGER DEFAULT 0");
+  // ALREADY REPAIRED WHEN SENT FOR QUOTING (10 Dec 2026, John): cheap enough
+  // that the technician carried on, and the customer only wants to know the
+  // price. The customer's yes then finishes it - Repaired, not In Progress -
+  // and nobody in the workshop is told; Sales create the Sales Order.
+  if (!rcols.includes("pre_repaired")) db.exec("ALTER TABLE slip_machines ADD COLUMN pre_repaired INTEGER DEFAULT 0");
   // THE REPAIR COMMENT IN ENGLISH, for the Quotation only (12 Oct 2026, John).
   // Technicians often write in Chinese; Sales type the English on the Send
   // Quotation sheet. comment_en_src is the comment it was written for, so a
