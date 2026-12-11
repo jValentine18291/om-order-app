@@ -57,6 +57,11 @@ const PATTERNS = [
   // Already repaired when it was quoted, then declined (10 Dec 2026).
   [/^(.+) · (.+) · the customer says no - remove the parts before it goes back \((.+)\)$/, "$1 · $2 · 客户不要维修 - 送回前请拆下零件（$3）"],
   [/^(.+) · (.+) · the customer says no - remove the parts before it goes back$/, "$1 · $2 · 客户不要维修 - 送回前请拆下零件"],
+  // Taken back, to be put back together (11 Dec 2026).
+  [/^Put back together: (.+)$/, "装回去：$1"],
+  [/^(.+) · (.+) · the customer says no - put it back together for collection$/, "$1 · $2 · 客户不要维修 - 请装回去，客户要取回"],
+  [/^(.+) · (.+) · the customer says no - remove the parts and put it back together$/, "$1 · $2 · 客户不要维修 - 拆下零件后装回去"],
+  [/^(.+) · (.+) · the customer is taking it back - put it back together$/, "$1 · $2 · 客户要取回 - 请装回去"],
 
   // ---- Sales' own, for an admin who has chosen Chinese --------------------
   [/^Condemned: (.+)$/, "已报废：$1"],
@@ -66,6 +71,9 @@ const PATTERNS = [
   // A technician gave the customer's answer (1 Oct 2026).
   [/^Proceed: (.+)$/, "继续维修：$1"],
   [/^(.+) · (.+) · (.+): customer agreed, repair going ahead$/, "$1 · $2 · $3：客户同意，继续维修"],
+  [/^(.+) · (.+) · (.+): customer says too expensive - condemned, put back together \(\$(\d+)\)$/, "$1 · $2 · $3：客户嫌太贵，已报废，要装回去（$$$4）"],
+  [/^(.+) · (.+) · (.+): beyond repair - condemned, put back together \(\$(\d+)\)$/, "$1 · $2 · $3：无法维修，已报废，要装回去（$$$4）"],
+  [/^(.+) · (.+) · (.+): condemned, put back together \(\$(\d+)\)$/, "$1 · $2 · $3：已报废，要装回去（$$$4）"],
   [/^(.+) · (.+) · (.+): customer says too expensive - condemned$/, "$1 · $2 · $3：客户嫌太贵，已报废"],
   [/^(.+) · (.+) · (.+): beyond repair - condemned$/, "$1 · $2 · $3：无法维修，已报废"],
   [/^(.+) · (.+) · (.+): condemned$/, "$1 · $2 · $3：已报废"],

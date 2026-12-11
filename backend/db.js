@@ -1633,6 +1633,12 @@ try {
   // price. The customer's yes then finishes it - Repaired, not In Progress -
   // and nobody in the workshop is told; Sales create the Sales Order.
   if (!rcols.includes("pre_repaired")) db.exec("ALTER TABLE slip_machines ADD COLUMN pre_repaired INTEGER DEFAULT 0");
+  // PUT BACK TOGETHER (11 Dec 2026, John): a condemned machine the customer
+  // takes back wants reassembling, at a fixed labour charge on its SO block.
+  // Only ever 1 on a CONDEMNED machine; leaving CONDEMNED clears it.
+  if (!rcols.includes("reassemble")) db.exec("ALTER TABLE slip_machines ADD COLUMN reassemble INTEGER DEFAULT 0");
+  if (!rcols.includes("reassemble_by")) db.exec("ALTER TABLE slip_machines ADD COLUMN reassemble_by TEXT DEFAULT ''");
+  if (!rcols.includes("reassemble_at")) db.exec("ALTER TABLE slip_machines ADD COLUMN reassemble_at TEXT DEFAULT ''");
   // THE REPAIR COMMENT IN ENGLISH, for the Quotation only (12 Oct 2026, John).
   // Technicians often write in Chinese; Sales type the English on the Send
   // Quotation sheet. comment_en_src is the comment it was written for, so a

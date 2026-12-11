@@ -572,6 +572,15 @@
     // The customer signing, in person, that a machine is beyond repair.
     "Customer signature needed": "需要客户签名",
     "Signed for condemning": "已签名报废",
+    // Put back together for the customer (11 Dec 2026).
+    "Customer wants it put back together": "客户要我们装回去",
+    "Charge $20 labour on the Sales Order": "销售单收 $20 工钱",
+    "Customer is taking it back": "客户要取回",
+    "Customer wants it put back together?": "客户要装回去取回吗？",
+    "Charge $20 labour to put this machine back together? It goes on the Sales Order.":
+      "收取 $20 工钱把这台机器装回去？会加到销售单上。",
+    "Take off the $20 put-back-together charge?": "取消 $20 装回费用？",
+    "Undo": "撤销",
     "The customer signs in person to confirm they want this machine condemned. Needed before the slip closes, unless we dispose of it.":
       "客户须本人签名确认同意报废本机器。除非由我们处理掉，否则结单前必须签名。",
     // A condemned machine WE disposed of needs no signature (1 Oct 2026).

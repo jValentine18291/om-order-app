@@ -103,6 +103,8 @@ module.exports = {
     finishRepair: (...a) => dataRepo.slips.finishRepair(...a),
     saveMachineWork: (...a) => dataRepo.slips.saveMachineWork(...a),
     setMachineDisposal: (...a) => dataRepo.slips.setMachineDisposal(...a),
+    setMachineReassemble: (...a) => dataRepo.slips.setMachineReassemble(...a),
+    REASSEMBLY_CHARGE: dataRepo.slips.REASSEMBLY_CHARGE,
     reopenMachine: (...a) => dataRepo.slips.reopenMachine(...a),
     techniciansForMachine: (...a) => dataRepo.slips.techniciansForMachine(...a),
     firstTechnicianForMachine: (...a) => dataRepo.slips.firstTechnicianForMachine(...a),

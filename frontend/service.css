@@ -3784,6 +3784,18 @@ details.vs-machine[open] > summary.vs-machine-name {
   border-left: 3px solid #e6b0b0; padding: 6px 10px; border-radius: 0 8px 8px 0; margin: 2px 0 10px;
 }
 .vs-step-why { color: #A32020; }
+/* Put back together for the customer (11 Dec 2026). */
+.cond-reasm { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.cond-reasm input { width: 22px; height: 22px; margin: 1px 0 0; flex: 0 0 auto; }
+.cond-reasm span { display: flex; flex-direction: column; gap: 2px; }
+.cond-reasm small { color: var(--ink-faint); font-size: .8rem; }
+.machine-quote.mq-reasm, .mq-reasm { background: #E2F4F3; color: #0A6B70; }
+.reasm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: .86rem; padding: 8px 10px; margin: 2px 0 10px; border-radius: 8px; background: #f4f7f6; }
+.reasm-row.reasm-on { background: #E2F4F3; color: #0A6B70; }
+.reasm-btn { flex: 0 0 auto; font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 8px;
+  border: 1px solid #0A6B70; background: #fff; color: #0A6B70; cursor: pointer; }
 
 /* ---- Close Service: the slip in a window (6 Oct 2026) ----
    The list is the whole page now - no box of its own to scroll inside, which

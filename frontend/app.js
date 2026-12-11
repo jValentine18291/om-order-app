@@ -1586,7 +1586,8 @@ function slipLabels(s) {
       else if (!gone) set.add("inv");
       continue;
     }
-    if (m.state === "CONDEMNED") { if (!gone) set.add("cond"); continue; }
+    // Put back together for the customer (11 Dec 2026): a $20 bill to raise.
+    if (m.state === "CONDEMNED") { if (Number(m.reassemble) === 1) set.add("bill"); else if (!gone) set.add("cond"); continue; }
     if (m.state === "AWAITING_QUOTE") set.add("quote");
     else if (m.state === "QUOTED") set.add("cust");
     else if (m.state === "REPAIRED") set.add(Number(m.foc) ? "foc" : "bill");
@@ -1729,6 +1730,23 @@ function preRepairedPill(m) {
     ? ` <span class="machine-quote mq-repaired">${escapeHtml(tr("Repaired"))}</span>` : "";
 }
 
+// PUT BACK TOGETHER (11 Dec 2026, John): a condemned machine the customer is
+// taking back, reassembled for a fixed labour charge on its Sales Order. The
+// server's REASSEMBLY_CHARGE is the one that bills; test-reassemble checks
+// this copy matches it.
+const REASSEMBLY_CHARGE = 20;
+const isReassembled = (m) => !!m && m.state === "CONDEMNED" && Number(m.reassemble) === 1;
+function reassemblePill(m) {
+  return isReassembled(m)
+    ? ` <span class="machine-quote mq-reasm" data-no-i18n>${escapeHtml(reassembleText())}</span>` : "";
+}
+// "Put back together – $20" / "装回去 – $20", written here like the slip labels:
+// i18n.js matches whole strings and this one carries the money.
+function reassembleText() {
+  const zh = window.OM_I18N && window.OM_I18N.isEnabled();
+  return `${zh ? "装回去" : "Put back together"} – $${REASSEMBLY_CHARGE}`;
+}
+
 function machinePill(m) {
   if (withCustomer(m)) {
     return ` <span class="machine-quote ${WITH_CUSTOMER.cls}">${escapeHtml(WITH_CUSTOMER.label)}</span>`;
@@ -1738,6 +1756,7 @@ function machinePill(m) {
   if (m.state === "CONDEMNED") {
     const d = DISPOSAL_LABEL[m.disposal] || "Not yet collected";
     return ` <span class="machine-quote mq-condemn">${escapeHtml(machineStatus(m).label)}</span>` +
+           reassemblePill(m) +
            ` <span class="machine-quote mq-none">${escapeHtml(d)}</span>`;
   }
   if (onSalesOrder(m)) {
@@ -6806,6 +6825,8 @@ function openConvertPicker() {
         ? escapeHtml(quoteBlock)
         : !finished
           ? "Not finished yet — mark it repaired first"
+          : condemned && isReassembled(m)
+            ? `Condemned — put back together, labour ${money(REASSEMBLY_CHARGE)}`
           : condemned
             ? "Condemned — goes on at no charge"
             : foc && !parts && !labour
@@ -8685,6 +8706,7 @@ function askCondemn(m, slip) {
       : "";
     $("cond-chips").querySelectorAll(".cond-chip").forEach((c) => c.classList.remove("on"));
     $("cond-note").value = "";
+    $("cond-reassemble").checked = false;
     $("cond-modal").style.display = "flex";
   });
 }
@@ -8706,20 +8728,72 @@ $("cond-chips").addEventListener("click", (e) => {
 });
 $("cond-go").addEventListener("click", () => {
   const on = $("cond-chips").querySelector(".cond-chip.on");
-  closeCondemn({ reason: on ? on.dataset.reason : "", note: $("cond-note").value.trim() });
+  closeCondemn({ reason: on ? on.dataset.reason : "", note: $("cond-note").value.trim(),
+                 reassemble: $("cond-reassemble").checked });
 });
 $("cond-cancel").addEventListener("click", () => closeCondemn(null));
 $("cond-x").addEventListener("click", () => closeCondemn(null));
 $("cond-modal").addEventListener("click", (e) => { if (e.target.id === "cond-modal") closeCondemn(null); });
 
 // The reason, as a line under a condemned machine - nothing when none given.
-function condemnReasonHtml(m) {
+function condemnReasonHtml(m, slip) {
   if (!m || m.state !== "CONDEMNED") return "";
   const r = CONDEMN_REASON_LABEL[String(m.condemn_reason || "").toUpperCase()] || "";
   const n = String(m.condemn_note || "").trim();
-  if (!r && !n) return "";
-  return `<div class="cond-reason">${r ? `<b>${escapeHtml(r)}</b>` : ""}${r && n ? " · " : ""}${n ? `<span>${escapeHtml(n)}</span>` : ""}</div>`;
+  const why = r || n
+    ? `<div class="cond-reason">${r ? `<b>${escapeHtml(r)}</b>` : ""}${r && n ? " · " : ""}${n ? `<span>${escapeHtml(n)}</span>` : ""}</div>` : "";
+  return why + reassembleHtml(m, slip);
 }
+
+// Put back together, after condemning (11 Dec 2026): on or off until the
+// machine is on a Sales Order, by anyone who may condemn. Not for one we
+// scrapped, and nothing to change on a closed slip.
+function reassembleHtml(m, slip) {
+  const sl = slip || session.slip;
+  if (!m || m.state !== "CONDEMNED" || !sl) return "";
+  const on = isReassembled(m);
+  const fixed = !!String(m.converted_at || "").trim() || sl.status === "CLOSED" ||
+    (!on && m.disposal === "DISPOSED");
+  if (fixed && !on) return "";
+  return `<div class="reasm-row${on ? " reasm-on" : ""}">
+      <span class="reasm-text">${on
+        ? `${escapeHtml(tr("Customer is taking it back"))} – <b data-no-i18n>${escapeHtml(reassembleText())}</b>`
+        : escapeHtml(tr("Customer wants it put back together?"))}</span>
+      ${fixed ? "" : `<button type="button" class="reasm-btn" data-slip="${escapeAttr(sl.slip_number)}" data-mid="${m.id}" data-on="${on ? 0 : 1}">${
+        on ? escapeHtml(tr("Undo")) : `<span data-no-i18n>${escapeHtml(reassembleText())}</span>`}</button>`}
+    </div>`;
+}
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".reasm-btn");
+  if (!btn) return;
+  const on = btn.dataset.on === "1";
+  const slipNo = btn.dataset.slip;
+  if (!confirm(on
+    ? tr("Charge $20 labour to put this machine back together? It goes on the Sales Order.")
+    : tr("Take off the $20 put-back-together charge?"))) return;
+  btn.disabled = true;
+  try {
+    await api(`/api/slips/${encodeURIComponent(slipNo)}/machines/${btn.dataset.mid}/reassemble`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on, who: initialsFor(getUser()), role: getRole() }),
+    });
+    toast(tr("Saved"), "ok");
+    // Whichever screen it was pressed on.
+    if (session.slipNumber === slipNo && $("screen-slip").classList.contains("active")) {
+      await refreshSlip();
+      renderCondemnSig();
+      renderMachineDecisionBanner();
+      updateSlipFooter();
+    }
+    if ($("vs-modal").style.display !== "none") onViewSlipChosen(slipNo);
+    if (viewSearch) viewSearch.refresh();
+  } catch (err) {
+    toast(err.message, "err");
+    btn.disabled = false;
+  }
+});
 
 // ---- Reopening a machine for another repair (8 Oct 2026) ----------------------
 // John: a customer came to collect a machine already on an SO and a DO, and it
@@ -8998,7 +9072,7 @@ function renderSlipDetail(slip) {
     html += `
       <details class="vs-machine" data-mid="${m.id}"${vsMachineOpen(slip, m) ? " open" : ""}>
         <summary class="vs-machine-name"><span class="vs-m-label">${escapeHtml(machineLabel(slip, m))}${pill}${round}</span><span class="vs-m-amt">${money(mAmount)}</span></summary>
-        <div class="vs-machine-body">${condemnReasonHtml(m)}${machineReopenedHtml(m)}`;
+        <div class="vs-machine-body">${condemnReasonHtml(m, slip)}${machineReopenedHtml(m)}`;
 
     // Sales quote the machine, ring the customer, and come back with one of two
     // answers. Each step is offered only from where the machine actually is,

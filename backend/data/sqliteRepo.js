@@ -586,7 +586,7 @@ function listSlips(statusFilter = "active") {
   // filters by (John, 10 Dec 2026) - the same test as the slip search below.
   const getMachines = db.prepare(
     `SELECT m.id, m.machine_desc, m.state, m.disposal, m.converted_at, m.decided_at, IFNULL(m.foc, 0) AS foc,
-            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired,
+            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired, IFNULL(m.reassemble, 0) AS reassemble,
             CASE WHEN TRIM(IFNULL(m.so_number, '')) = '' THEN NULL
                  WHEN EXISTS (SELECT 1 FROM orders o WHERE o.so_number = m.so_number
                                  AND TRIM(IFNULL(o.closing_ref, '')) != '') THEN 1
@@ -1126,6 +1126,16 @@ function serviceItemFor(machine) {
 // block, at nothing, saying why.
 const CONDEMNED_NOTE = "*Condemned - beyond repair";
 
+// PUT BACK TOGETHER (11 Dec 2026, John): a condemned machine the customer is
+// taking back, reassembled at a fixed charge - the labour on its service line,
+// as any labour is, and this note under the condemned one. Always $20: one
+// figure here, and the app's copy (frontend/app.js) is checked against it.
+const REASSEMBLY_CHARGE = 20;
+const REASSEMBLY_NOTE = "*Reassembled for collection";
+const reassembled = (m) => !!m && m.state === "CONDEMNED" && Number(m.reassemble) === 1;
+// What a condemned machine is charged: the reassembly, or nothing.
+function condemnedLabour(m) { return reassembled(m) ? REASSEMBLY_CHARGE : 0; }
+
 // A phone number the way it is read out: 9847 4578, not 98474578.
 //
 // Only a bare eight digits, which is every Singapore number. Anything else -
@@ -1326,7 +1336,8 @@ function slipBlockLines(slip, wanted, all, extras = [], { physicalSs = false, qu
     // a priced line on a block that has to total nothing is a line somebody
     // will one day add up.
     const condemned = m.state === "CONDEMNED";
-    const labour = condemned ? 0 : Number(m.labour_charge) || 0;
+    // ...except putting it back together for the customer (11 Dec 2026).
+    const labour = condemned ? condemnedLabour(m) : Number(m.labour_charge) || 0;
     const parts = condemned ? [] : (m.parts || []);
 
     const svc = serviceItemFor(m);
@@ -1383,6 +1394,7 @@ function slipBlockLines(slip, wanted, all, extras = [], { physicalSs = false, qu
     const printed = quotation ? quotationComment(m) : comment;
     if (printed) lines.push({ note: true, description: `*${printed}` });
     if (condemned) lines.push({ note: true, description: condemnedNote(m) });
+    if (reassembled(m)) lines.push({ note: true, description: REASSEMBLY_NOTE });
     // Free of charge, as the technician confirmed (9 Oct 2026, John). Said
     // only while it is still $0: work added afterwards is charged for.
     const charged = labour + parts.reduce((s, p) => s + p.unit_price * p.quantity, 0);
@@ -1746,7 +1758,7 @@ function quotationForSlip(slipNumber, machineIds, opts) {
       // labour are charged.
       const condemned = m.state === "CONDEMNED";
       const parts = condemned ? [] : (m.parts || []);
-      const labour = condemned ? 0 : Number(m.labour_charge) || 0;
+      const labour = condemned ? condemnedLabour(m) : Number(m.labour_charge) || 0;
       return {
         id: m.id,
         machine_desc: m.machine_desc,
@@ -1903,7 +1915,8 @@ function setSlipDrive(slipNumber, fileId, link) {
 function strandedCondemned(slipId) {
   return db.prepare(
     `SELECT machine_desc FROM slip_machines
-      WHERE slip_id = ? AND state = 'CONDEMNED' AND TRIM(IFNULL(disposal, '')) = ''`
+      WHERE slip_id = ? AND state = 'CONDEMNED' AND TRIM(IFNULL(disposal, '')) = ''
+        AND IFNULL(reassemble, 0) = 0`
   ).all(slipId).map((m) => m.machine_desc);
 }
 
@@ -2230,7 +2243,7 @@ function closeSlip(slipNumber, closingRef, who = "", { noInvoice = false } = {})
   // slip, so it is where every machine has to be accounted for: billed, or
   // condemned and gone.
   const everyMachine = db.prepare(
-    "SELECT id, machine_desc, state, disposal, converted_at FROM slip_machines WHERE slip_id = ?"
+    "SELECT id, machine_desc, state, disposal, converted_at, reassemble FROM slip_machines WHERE slip_id = ?"
   ).all(slip.id);
   const unfinished = everyMachine.filter((m) => !machineSettled(m)).map((m) => m.machine_desc);
   if (unfinished.length) {
@@ -2253,7 +2266,7 @@ function closeSlip(slipNumber, closingRef, who = "", { noInvoice = false } = {})
         WHERE id = ? AND TRIM(IFNULL(disposal, '')) = ''`
     );
     for (const m of everyMachine) {
-      if (m.state !== "CONDEMNED" && String(m.converted_at || "").trim()) tick.run(String(who || "").trim(), m.id);
+      if ((m.state !== "CONDEMNED" || reassembled(m)) && String(m.converted_at || "").trim()) tick.run(String(who || "").trim(), m.id);
     }
     db.prepare(
       `UPDATE service_slips
@@ -2281,7 +2294,26 @@ function closeSlip(slipNumber, closingRef, who = "", { noInvoice = false } = {})
 //
 // The order itself is left as it is, here and in AutoCount: this app only
 // reads AutoCount, so closing or cancelling the SO there is sales' to do.
+// A reassembly charge nobody has billed yet (11 Dec 2026): closing with no
+// invoice would hand the machine back and never charge the $20.
+function reassemblyUnbilled(slipId) {
+  const left = db.prepare(
+    `SELECT machine_desc FROM slip_machines
+      WHERE slip_id = ? AND state = 'CONDEMNED' AND IFNULL(reassemble, 0) = 1
+        AND TRIM(IFNULL(converted_at, '')) = ''`
+  ).all(slipId).map((m) => m.machine_desc);
+  if (!left.length) return null;
+  const e = new Error(
+    `To be put back together for $${REASSEMBLY_CHARGE}: ${left.join(", ")}. ` +
+    "Put it on a Sales Order and close the usual way, or untick \"put back together\" on the machine."
+  );
+  e.status = 400;
+  return e;
+}
+
 function closeWithoutInvoice(slip, who = "") {
+  const owed = reassemblyUnbilled(slip.id);
+  if (owed) throw owed;
   const charged = db.prepare(
     "SELECT so_number, total_amount FROM orders WHERE notes = ? AND IFNULL(total_amount, 0) > 0 ORDER BY id"
   ).all(`S/S: ${slip.slip_number}`);
@@ -2368,6 +2400,8 @@ function closeTakenBack(slipNumber, who = "", note = "") {
     const e = new Error("This slip has a Sales Order. Close it in Close Service instead.");
     e.status = 400; throw e;
   }
+  const owed = reassemblyUnbilled(slip.id);
+  if (owed) throw owed;
   const unsignedCollect = unsignedNoIssue(slip.id);
   if (unsignedCollect.length) throw noIssueRefusal(unsignedCollect);
   const unsigned = unsignedCondemned(slip.id);
@@ -2467,7 +2501,7 @@ function searchSlips(query = "", scope = "all", limit = 20) {
   // Not started from In Progress, by the same test slipHasWork uses.
   const getMachines = db.prepare(
     `SELECT m.id, m.machine_desc, m.state, m.disposal, m.converted_at, m.decided_at, IFNULL(m.foc, 0) AS foc,
-            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired,
+            IFNULL(m.no_issue, 0) AS no_issue, IFNULL(m.pre_repaired, 0) AS pre_repaired, IFNULL(m.reassemble, 0) AS reassemble,
             CASE WHEN TRIM(IFNULL(m.so_number, '')) = '' THEN NULL
                  WHEN EXISTS (SELECT 1 FROM orders o WHERE o.so_number = m.so_number
                                  AND TRIM(IFNULL(o.closing_ref, '')) != '') THEN 1
@@ -3234,7 +3268,9 @@ function machineOnSlip(slipNumber, machineId) {
 // A machine is finished with when it has been billed, or condemned and got out
 // of the building. "Condemned" on its own is not finished: it is still here.
 function machineSettled(m) {
-  if (m.state === "CONDEMNED") return !!String(m.disposal || "").trim();
+  // Put back together for the customer (11 Dec 2026): it carries a charge, so
+  // it is settled the way a repaired machine is - by going on an order.
+  if (m.state === "CONDEMNED" && !reassembled(m)) return !!String(m.disposal || "").trim();
   return !!String(m.converted_at || "").trim();
 }
 
@@ -3317,15 +3353,15 @@ function deriveSlipStatus(slipId) {
     // off, so it read "In Progress" and sales could not find it to invoice the
     // order they had already raised. A condemned machine still in the building
     // is not forgotten by this - closing refuses until it is accounted for.
-    next = ms.every((m) => m.state === "REPAIRED" || machineSettled(m))
+    next = ms.every((m) => m.state === "REPAIRED" || reassembled(m) || machineSettled(m))
       ? "ALL_REPAIRED"
       : "PART_SO";
-  } else if (any((m) => m.state === "CONDEMNED" && !String(m.disposal || "").trim())) {
+  } else if (any((m) => m.state === "CONDEMNED" && !reassembled(m) && !String(m.disposal || "").trim())) {
     // A condemned machine nobody has accounted for is still in the workshop and
     // still someone's job. With nothing billed there is no order to chase, so
     // the honest answer is that work is outstanding.
     next = "IN_PROGRESS";
-  } else if (ms.every((m) => m.state === "REPAIRED" || machineSettled(m))) {
+  } else if (ms.every((m) => m.state === "REPAIRED" || reassembled(m) || machineSettled(m))) {
     // The workshop is finished and nothing has been billed yet. Its own status
     // rather than ALL_REPAIRED, which means "some of it is already on an
     // order" and is filtered out of the technicians' working list - a slip
@@ -3415,7 +3451,7 @@ try {
   console.error("[db] quote fingerprint backfill failed:", e.message);
 }
 
-function setMachineState(slipNumber, machineId, state, who = "", { reason, note } = {}) {
+function setMachineState(slipNumber, machineId, state, who = "", { reason, note, reassemble } = {}) {
   const st = String(state || "").toUpperCase();
   if (!MACHINE_STATES.has(st)) { const e = new Error("Invalid machine state."); e.status = 400; throw e; }
   const { slip, machine } = machineOnSlip(slipNumber, machineId);
@@ -3455,16 +3491,24 @@ function setMachineState(slipNumber, machineId, state, who = "", { reason, note 
   const condemnReason = st === "CONDEMNED" ? (CONDEMN_REASONS.has(why) ? why : "") : "";
   const condemnNote = st === "CONDEMNED" ? String(note || "").trim().slice(0, 300) : "";
   const touchReason = st === "CONDEMNED" || clearDisposal;
+  // Put back together (11 Dec 2026): ticked in the Condemn window, or not.
+  // Leaving CONDEMNED drops it with the reason; condemning again without the
+  // tick leaves what was decided before.
+  const putBack = st === "CONDEMNED" && reassemble === true ? 1
+    : clearDisposal ? 0 : null;
   db.prepare(
     `UPDATE slip_machines
         SET state = ?, decided_by = ?, decided_at = datetime('now','localtime')
             ${clearDisposal ? ", disposal = '', disposal_at = '', disposal_by = ''" : ""}
+            ${putBack === 1 ? ", reassemble = 1, reassemble_by = ?, reassemble_at = datetime('now','localtime')" : ""}
+            ${putBack === 0 ? ", reassemble = 0, reassemble_by = '', reassemble_at = ''" : ""}
             ${approved ? ", quote_approved_at = datetime('now','localtime'), quoted_fp = ?" : ""}
             ${unapproved ? ", quote_approved_at = '', quoted_fp = ''" : ""}
             ${touchReason ? ", condemn_reason = ?, condemn_note = ?" : ""}
             ${keepPre ? "" : ", pre_repaired = 0"}
       WHERE id = ?`
   ).run(...[target, String(who || "").trim(),
+            ...(putBack === 1 ? [String(who || "").trim()] : []),
             ...(approved ? [quoteFingerprint(machine.id)] : []),
             ...(touchReason ? [condemnReason, condemnNote] : []), machine.id]);
   deriveSlipStatus(slip.id);
@@ -3518,7 +3562,8 @@ function undoMachineDecision(slipNumber, machineId, who = "") {
   db.prepare(
     `UPDATE slip_machines
         SET state = 'RECEIVED', decided_by = ?, decided_at = datetime('now','localtime'),
-            disposal = '', disposal_at = '', disposal_by = '', foc = 0, no_issue = 0
+            disposal = '', disposal_at = '', disposal_by = '', foc = 0, no_issue = 0,
+            reassemble = 0, reassemble_by = '', reassemble_at = ''
       WHERE id = ?`
   ).run(String(who || "").trim(), machine.id);
   deriveSlipStatus(slip.id);
@@ -3589,7 +3634,7 @@ function correctMachine(slipNumber, machineId, { state, clear_comment = false, c
     db.prepare(
       `UPDATE slip_machines
           SET state = ?, decided_by = ?, decided_at = datetime('now','localtime')
-              ${clearDisposal ? ", disposal = '', disposal_at = '', disposal_by = ''" : ""}
+              ${clearDisposal ? ", disposal = '', disposal_at = '', disposal_by = '', reassemble = 0, reassemble_by = '', reassemble_at = ''" : ""}
               ${clear_comment ? ", repair_comment = ''" : ""}
               ${clear_labour ? ", labour_charge = 0" : ""}
         WHERE id = ?`
@@ -3840,6 +3885,8 @@ function setAllMachineStates(slipNumber, state, who = "") {
   );
   const withdraw = db.prepare("UPDATE slip_machines SET quote_approved_at = '', quoted_fp = '' WHERE id = ?");
   const clearPre = db.prepare("UPDATE slip_machines SET pre_repaired = 0 WHERE id = ?");
+  const clearPutBack = db.prepare(
+    "UPDATE slip_machines SET reassemble = 0, reassemble_by = '', reassemble_at = '' WHERE id = ?");
   // "Quote all" leaves alone a machine whose quote was approved and has not
   // changed since - the rule requoteBlockReason() states - as it already
   // leaves the finished ones. If that is every machine it would have moved,
@@ -3860,6 +3907,7 @@ function setAllMachineStates(slipNumber, state, who = "") {
       const to = st === "TO_REPAIR" && quoting && Number(m.pre_repaired) === 1 ? "REPAIRED" : st;
       upd.run(to, String(who || "").trim(), m.id);
       if (to !== "AWAITING_QUOTE" && to !== "QUOTED") clearPre.run(m.id);
+      if (m.state === "CONDEMNED" && to !== "CONDEMNED") clearPutBack.run(m.id);
       if (st === "TO_REPAIR" && (m.state === "QUOTED" || m.state === "AWAITING_QUOTE")) approve.run(quoteFingerprint(m.id), m.id);
       if (st === "AWAITING_QUOTE" || st === "RECEIVED") withdraw.run(m.id);
     }
@@ -3897,7 +3945,11 @@ function setMachineDisposal(slipNumber, machineId, disposal, who = "") {
   // need not have any: John, 1 Oct 2026 - condemned machines do not always
   // go on a Sales Order, and the customer taking one away is still the
   // answer to "where did it go". Their signature is still required, at close.
-  if (d === "COLLECTED" && machine.state !== "CONDEMNED" && !String(machine.converted_at || "").trim()) {
+  if (d === "DISPOSED" && reassembled(machine)) {
+    const e = new Error("It is being put back together for the customer. Untick that first if we are scrapping it.");
+    e.status = 409; throw e;
+  }
+  if (d === "COLLECTED" && (machine.state !== "CONDEMNED" || reassembled(machine)) && !String(machine.converted_at || "").trim()) {
     const e = new Error("Put it on a Sales Order first - a machine is collected against its paperwork.");
     e.status = 409; throw e;
   }
@@ -3907,6 +3959,37 @@ function setMachineDisposal(slipNumber, machineId, disposal, who = "") {
             disposal_at = CASE WHEN ? = '' THEN '' ELSE datetime('now','localtime') END
       WHERE id = ?`
   ).run(d, d ? String(who || "").trim() : "", d, machine.id);
+  deriveSlipStatus(slip.id);
+  return getSlip(slipNumber);
+}
+
+// PUT BACK TOGETHER, after condemning (11 Dec 2026, John). On a condemned
+// machine not yet on a Sales Order: once it is on one, the $20 is billed and
+// changing it here would make the order wrong. Not on one we scrapped.
+function setMachineReassemble(slipNumber, machineId, on, who = "") {
+  const { slip, machine } = machineOnSlip(slipNumber, machineId);
+  if (machine.state !== "CONDEMNED") {
+    const e = new Error("Only a condemned machine is put back together for the customer."); e.status = 409; throw e;
+  }
+  if (String(machine.converted_at || "").trim()) {
+    const e = new Error("It is already on a Sales Order, so the charge cannot change here."); e.status = 409; throw e;
+  }
+  if (on && machine.disposal === "DISPOSED") {
+    const e = new Error("It was disposed of - there is nothing to put back together."); e.status = 409; throw e;
+  }
+  const by = String(who || "").trim();
+  db.prepare(
+    `UPDATE slip_machines
+        SET reassemble = ?, reassemble_by = ?,
+            reassemble_at = CASE WHEN ? = 1 THEN datetime('now','localtime') ELSE '' END
+      WHERE id = ?`
+  ).run(on ? 1 : 0, on ? by : "", on ? 1 : 0, machine.id);
+  if (!!on !== reassembled(machine)) {
+    db.prepare(
+      `INSERT INTO slip_amendments (slip_id, field, before, after, changed_by) VALUES (?, ?, ?, ?, ?)`
+    ).run(slip.id, `${machine.machine_desc} — put back together ($${REASSEMBLY_CHARGE})`,
+          on ? "No" : "Yes", on ? "Yes" : "No", by);
+  }
   deriveSlipStatus(slip.id);
   return getSlip(slipNumber);
 }
@@ -3981,6 +4064,7 @@ function reopenMachine(slipNumber, machineId, { state = "TO_REPAIR", note = "", 
               -- A condemned machine is not condemned any more: its note would
               -- otherwise print on the new SO (12 Oct 2026).
               condemn_reason = '', condemn_note = '',
+              reassemble = 0, reassemble_by = '', reassemble_at = '',
               repair_round = ?
         WHERE id = ?`
     ).run(next, by, round + 1, machine.id);
@@ -4082,6 +4166,8 @@ function firstTechnicianForMachine(machineId) {
 const slips = {
   firstTechnicianForMachine,
   technicianNames,
+  setMachineReassemble,
+  REASSEMBLY_CHARGE,
   poTracking, poStatus, setPoStatus, PO_STATUSES,
   listShipments, getShipment, createShipment, updateShipment,
   allocatedByPo, receivedByPo, shipmentsForPo, SHIPMENT_STATUSES, DESTINATIONS,
@@ -4384,10 +4470,10 @@ function slipSummary(slipNumber) {
   const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
   const machines = (slip.machines || []).map((m) => {
     const parts = (m.parts || []).reduce((n, p) => n + (Number(p.unit_price) || 0) * (Number(p.quantity) || 0), 0);
-    const cost = m.state === "CONDEMNED" ? 0 : r2(parts + (Number(m.labour_charge) || 0));
+    const cost = m.state === "CONDEMNED" ? condemnedLabour(m) : r2(parts + (Number(m.labour_charge) || 0));
     return {
       id: m.id, machine_desc: m.machine_desc, serial_no: m.serial_no || "",
-      state: m.state, disposal: m.disposal || "",
+      state: m.state, disposal: m.disposal || "", reassemble: reassembled(m),
       billed: !!String(m.converted_at || "").trim(), so_number: m.so_number || "",
       cost,
     };

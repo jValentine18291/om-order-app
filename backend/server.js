@@ -2454,7 +2454,7 @@ app.patch("/api/machines/:machineId/labour", async (req, res) => {
 // them; the technicians who worked on THAT machine are told when the answer
 // comes back, because a slip may hold another machine that is nothing to do
 // with them and a notification everyone gets is one nobody reads.
-async function notifyStateChange(slip, machineId, before, state, actor = {}, { preRepaired = false, landed = state } = {}) {
+async function notifyStateChange(slip, machineId, before, state, actor = {}, { preRepaired = false, landed = state, reassemble = false } = {}) {
   try {
     const m = (slip.machines || []).find((x) => x.id === machineId);
     const desc = m ? m.machine_desc : "machine";
@@ -2485,7 +2485,7 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
           body: `${slip.slip_number} · ${slip.company} · ${by}: ` + (
             why === "TOO_EXPENSIVE" ? "customer says too expensive - condemned"
             : why === "BEYOND_REPAIR" ? "beyond repair - condemned"
-            : "condemned"),
+            : "condemned") + (reassemble ? `, put back together ($${REASSEMBLY_CHARGE})` : ""),
           slip: slip.slip_number,
           open: "slip",
         });
@@ -2516,12 +2516,17 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
       // GO AHEAD goes to the technician who FIRST worked on the machine - John,
       // 6 Oct 2026 - with nobody recorded, every technician. A condemning still
       // goes to everyone whose parts are on it: they all have work to stop.
-      const techs = state === "TO_REPAIR"
-        ? [data.slips.firstTechnicianForMachine(machineId)].filter(Boolean)
-        : await data.slips.techniciansForMachine(machineId);
+      // No parts on a condemned one (11 Dec 2026, John): the technician who
+      // sent it for quoting worked on it, and is named.
+      const parted = state === "TO_REPAIR" ? [] : await data.slips.techniciansForMachine(machineId);
+      const techs = parted.length ? parted
+        : [data.slips.firstTechnicianForMachine(machineId)].filter(Boolean);
       // Repaired before it was quoted, then declined (10 Dec 2026): the parts
       // come off before it goes back.
+      // Taken back and put back together (11 Dec 2026).
       const said = state === "TO_REPAIR" ? "go ahead with the repair"
+        : reassemble ? (preRepaired ? "no - remove the parts and put it back together"
+                                    : "no - put it back together for collection")
         : preRepaired ? "no - remove the parts before it goes back"
         : "do not repair - condemn it";
       // WHOSE machine it is, by name, in the title (John, 28 Oct 2026; names
@@ -2547,6 +2552,7 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
     // have to act on it: the machine still has to leave the building, and it
     // will not be on the invoice they were expecting to raise.
     if (state === "CONDEMNED" && before !== "CONDEMNED") {
+      if (reassemble) await notifyReassemble(slip, machineId, "Condemn");
       await push.notify(pushDb, QUOTE_NOTIFY_ROLES, {
         title: `Condemned: ${desc}`,
         body: `${slip.slip_number} · ${slip.company} · not being repaired - it still has to leave the workshop`,
@@ -2556,6 +2562,28 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
     }
   } catch (e) {
     console.error("[push] notify failed:", e.message);
+  }
+}
+
+// PUT IT BACK TOGETHER (11 Dec 2026, John): the technicians who worked on a
+// condemned machine the customer is taking back - named, as the go-ahead is -
+// or every technician when nobody is recorded.
+const REASSEMBLY_CHARGE = data.slips.REASSEMBLY_CHARGE || 20;
+async function notifyReassemble(slip, machineId, kind = "Put back together") {
+  try {
+    const m = (slip.machines || []).find((x) => x.id === machineId);
+    const parted = await data.slips.techniciansForMachine(machineId);
+    const techs = parted.length ? parted : [data.slips.firstTechnicianForMachine(machineId)].filter(Boolean);
+    const names = data.slips.technicianNames(techs);
+    await push.notifyTechs(pushDb, techs, {
+      title: `${kind}: ${m ? m.machine_desc : "machine"}${names.length ? ` · ${names.join(", ")}` : ""}`,
+      body: `${slip.slip_number} · ${slip.company} · the customer is taking it back - put it back together`,
+      slip: slip.slip_number,
+      open: "machine",
+      machine: machineId,
+    });
+  } catch (e) {
+    console.error("[push] reassemble notify failed:", e.message);
   }
 }
 
@@ -2591,7 +2619,9 @@ async function handleMachineState(req, res) {
     // Condemning may say why (6 Oct 2026); ignored for every other state.
     const slip = await data.slips.setMachineState(
       req.params.slip, machineId, state, (req.body || {}).who || "",
-      { reason: (req.body || {}).reason, note: (req.body || {}).note }
+      { reason: (req.body || {}).reason, note: (req.body || {}).note,
+        // The Condemn window's "put it back together" tick (11 Dec 2026).
+        reassemble: (req.body || {}).reassemble === true }
     );
     res.json(slip);
     // Answer first, notify after: a push is a round trip to Google or Apple,
@@ -2609,6 +2639,7 @@ async function handleMachineState(req, res) {
     notifyStateChange(slip, machineId, before ? before.state : "", state, actor, {
       preRepaired: !!(before && Number(before.pre_repaired) === 1),
       landed: after ? after.state : state,
+      reassemble: !!(after && after.state === "CONDEMNED" && Number(after.reassemble) === 1),
     });
   } catch (err) {
     if (err.status === 400 || err.status === 404 || err.status === 409) return res.status(err.status).json({ error: err.message });
@@ -3022,9 +3053,29 @@ app.patch("/api/slips/:slip/machines/:id/disposal", async (req, res) => {
     );
     res.json(slip);
   } catch (err) {
-    if (err.status === 400 || err.status === 404) return res.status(err.status).json({ error: err.message });
+    if (err.status === 400 || err.status === 404 || err.status === 409) return res.status(err.status).json({ error: err.message });
     console.error("[PATCH /api/slips/:slip/machines/:id/disposal]", err);
     res.status(err.status || 500).json({ error: err.message || "Failed to record the disposal" });
+  }
+});
+
+// PUT BACK TOGETHER, after condemning (11 Dec 2026, John). Whoever may give
+// the customer's answer may record this one too: Sales, Admin, technicians.
+// Turned on by Sales or Admin, the technicians are told.
+app.patch("/api/slips/:slip/machines/:id/reassemble", async (req, res) => {
+  if (!needRole(req, res, [...require("./machine-roles").DECIDE, "tech"])) return;
+  try {
+    const machineId = Number(req.params.id);
+    const on = (req.body || {}).on === true;
+    const slip = await data.slips.setMachineReassemble(
+      req.params.slip, machineId, on, (req.body || {}).who || "");
+    res.json(slip);
+    const role = String((req.user && req.user.role) || (req.body || {}).role || "");
+    if (on && role !== "tech") notifyReassemble(slip, machineId);
+  } catch (err) {
+    if (err.status === 400 || err.status === 404 || err.status === 409) return res.status(err.status).json({ error: err.message });
+    console.error("[PATCH /api/slips/:slip/machines/:id/reassemble]", err);
+    res.status(err.status || 500).json({ error: err.message || "Failed to update the machine" });
   }
 });
 
