@@ -171,6 +171,24 @@ const putBack = (no, id, on, role = "sales", who = "CA") =>
   check("the technician who sent it for quoting is told, by name",
     sent.map((x) => [x.to, x.title]), [["techs:R", "Condemn: 435 Chainsaw - 1/1 · Ray"]]);
 
+  console.log("\n-- named for whoever put in the first part, technician or not (John, 11 Dec 2026) --");
+  const g = await slipWithPart("RENTOKIL", "C");
+  await data.slips.setMachineState(g.no, g.id, "CONDEMNED", "J");
+  await settle(); sent.length = 0;
+  await putBack(g.no, g.id, true, "admin", "J");
+  await settle();
+  check("Carmen's parts only: every technician is told, and it says Carmen",
+    sent.map((x) => [x.to, x.title]), [["techs:", "Put back together: 435 Chainsaw - 1/1 · Carmen"]]);
+  const h = await slipWithPart("COUNTER FIRST", "J");
+  await data.slips.addPartToMachine(h.id, { item_code: "P2", description: "Plug", unit_price: 4, quantity: 1, technician: "WJ" });
+  await data.slips.setMachineState(h.no, h.id, "AWAITING_QUOTE", "WJ");
+  await data.slips.setMachineState(h.no, h.id, "QUOTED", "CA");
+  await settle(); sent.length = 0;
+  await state(h.no, h.id, "TO_REPAIR");
+  await settle();
+  check("John's part first: 文建 is told, and it says John",
+    sent.map((x) => [x.to, x.title]), [["techs:WJ", "Repair: 435 Chainsaw - 1/1 · John"]]);
+
   console.log("\n-- a technician condemns, ticked: Sales hear of the $20 --");
   const f = await slipWithPart("TECH CO");
   await data.slips.setMachineState(f.no, f.id, "AWAITING_QUOTE", "WJ");

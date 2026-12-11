@@ -4130,14 +4130,40 @@ function technicianCodes() {
 // Initials to the technicians' own names (WJ -> 文建), for the notification
 // (John, 10 Dec 2026: "WJ" at the end of the title went unnoticed). Initials
 // with no name on the people list stay as they are.
+// Anyone's initials, not only a technician's (11 Dec 2026): Carmen's parts
+// carry "C", made the way the app makes them (initialsFor in app.js) - the
+// technician code where there is one, else the first letter of each word of
+// the name. Technicians win a clash; two others sharing initials stay initials.
+function staffInitials(u) {
+  const tech = String(u.tech || "").trim();
+  if (tech) return tech;
+  return String(u.name || "").split(/\s+/).filter(Boolean)
+    .map((w) => [...w][0]).join("").toUpperCase().slice(0, 4);
+}
 function technicianNames(codes) {
-  let byCode = new Map();
+  const byCode = new Map();
   try {
-    byCode = new Map(db.prepare(
-      "SELECT tech, name FROM app_users WHERE role = 'tech' AND TRIM(IFNULL(tech, '')) != ''"
-    ).all().map((r) => [String(r.tech).trim(), String(r.name || "").trim()]));
+    const users = db.prepare("SELECT name, role, tech FROM app_users WHERE IFNULL(active, 1) = 1").all();
+    const clash = new Set();
+    for (const u of [...users].sort((a, b) => (a.role === "tech" ? 0 : 1) - (b.role === "tech" ? 0 : 1))) {
+      const code = staffInitials(u);
+      if (!code) continue;
+      if (!byCode.has(code)) byCode.set(code, { name: String(u.name || "").trim(), tech: u.role === "tech" });
+      else if (!byCode.get(code).tech) clash.add(code);
+    }
+    for (const c of clash) byCode.delete(c);
   } catch (_) { /* no users table */ }
-  return (codes || []).map((c) => byCode.get(String(c).trim()) || String(c).trim());
+  return (codes || []).map((c) => (byCode.get(String(c).trim()) || {}).name || String(c).trim());
+}
+
+// WHO PUT IN THE MACHINE'S FIRST PART (John, 11 Dec 2026), technician or not:
+// the name the workshop's notifications carry. '' with no parts.
+function firstPartBy(machineId) {
+  const r = db.prepare(
+    `SELECT technician FROM machine_parts
+      WHERE machine_id = ? AND TRIM(IFNULL(technician, '')) != '' ORDER BY id LIMIT 1`
+  ).get(machineId);
+  return r ? String(r.technician).trim() : "";
 }
 
 function firstTechnicianForMachine(machineId) {
@@ -4166,6 +4192,7 @@ function firstTechnicianForMachine(machineId) {
 const slips = {
   firstTechnicianForMachine,
   technicianNames,
+  firstPartBy,
   setMachineReassemble,
   REASSEMBLY_CHARGE,
   poTracking, poStatus, setPoStatus, PO_STATUSES,

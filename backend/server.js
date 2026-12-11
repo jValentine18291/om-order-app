@@ -2533,7 +2533,9 @@ async function notifyStateChange(slip, machineId, before, state, actor = {}, { p
       // not initials, 10 Dec 2026). Sent to everyone because nobody started
       // it: no name. The salesperson is no longer named - John, 10 Dec 2026:
       // theirs read as the technician's.
-      const names = data.slips.technicianNames(techs);
+      // Named for whoever put in the first part (11 Dec 2026), else as above.
+      const first = data.slips.firstPartBy(machineId);
+      const names = data.slips.technicianNames(first ? [first] : techs);
       const whose = names.length ? ` · ${names.join(", ")}` : "";
       await push.notifyTechs(pushDb, techs, {
         title: `${state === "TO_REPAIR" ? "Repair" : "Condemn"}: ${desc}${whose}`,
@@ -2574,7 +2576,8 @@ async function notifyReassemble(slip, machineId, kind = "Put back together") {
     const m = (slip.machines || []).find((x) => x.id === machineId);
     const parted = await data.slips.techniciansForMachine(machineId);
     const techs = parted.length ? parted : [data.slips.firstTechnicianForMachine(machineId)].filter(Boolean);
-    const names = data.slips.technicianNames(techs);
+    const first = data.slips.firstPartBy(machineId);
+    const names = data.slips.technicianNames(first ? [first] : techs);
     await push.notifyTechs(pushDb, techs, {
       title: `${kind}: ${m ? m.machine_desc : "machine"}${names.length ? ` · ${names.join(", ")}` : ""}`,
       body: `${slip.slip_number} · ${slip.company} · the customer is taking it back - put it back together`,

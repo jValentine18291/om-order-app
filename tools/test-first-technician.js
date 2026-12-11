@@ -85,6 +85,9 @@ const part = (id, tech) => data.slips.addPartToMachine(id,
   console.log("\n-- by name --");
   check("initials become names", data.slips.technicianNames(["WJ", "XL", "KM", "R"]), ["文建", "小刘", "康民", "Ray"]);
   check("unknown initials stay as they are", data.slips.technicianNames(["ZZ"]), ["ZZ"]);
+  check("anyone's initials, not only a technician's (11 Dec 2026)",
+    data.slips.technicianNames(["C", "J", "CY"]), ["Carmen", "John", "Chiu Yan"]);
+  check("the first part's initials, technician or not", data.slips.firstPartBy(c), "J");
   check("nobody, nobody named", data.slips.technicianNames([]), []);
   check("the salesperson is not in the go-ahead",
     /body: `\$\{slip\.slip_number\} · \$\{slip\.company\} · the customer says \$\{said\}`,/.test(server), true);
