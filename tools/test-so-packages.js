@@ -112,6 +112,27 @@ const block = (pkg) => [
   check("SZEN 140082002 without the flag goes on as an item",
     [rows.some((r) => r.PackageDocKey), rows.some((r) => r.ItemCode === "SZEN 140082002")], [false, true]);
 
+  console.log("\n-- the required-columns check (slip 00431, 21 Dec 2026) --");
+  // SODTL's real NOT NULL columns include Transferable. A package item line
+  // without it must be named before anything is written, not left to a raw
+  // SQL error half way through.
+  const REQUIRED = [
+    { t: "SODTL", col: "DtlKey" }, { t: "SODTL", col: "DocKey" }, { t: "SODTL", col: "Seq" },
+    { t: "SODTL", col: "Transferable" }, { t: "SODTL", col: "PrintOut" },
+    { t: "SO", col: "DocKey" }, { t: "SO", col: "DocNo" }, { t: "SO", col: "Transferable" },
+  ];
+  built = await so.buildRows({ slipNumber: "00431", debtorCode: "C0521", lines: block({ unit_price: 12.3, quantity: 1 }) });
+  const gaps = so.missingRequired(REQUIRED, built.details, built.header);
+  check("the four package items are named, nothing else", gaps.map((g) => g.replace(/^line \d+ /, "")),
+    PACKAGE_ITEMS.map((i) => `(${i.ItemCode}) has no Transferable`));
+  built = await so.buildRows({ slipNumber: "00431", debtorCode: "C0521",
+    lines: block({ unit_price: 12.3, quantity: 1 }).filter((l) => !l.is_package) });
+  check("an order without a package passes", so.missingRequired(REQUIRED, built.details, built.header), []);
+  check("keys added at the moment of writing are not counted as missing",
+    so.missingRequired([{ t: "SODTL", col: "DtlKey" }, { t: "SO", col: "CreatedUserID" }], built.details, built.header), []);
+  check("an empty coded column counts as missing (it is dropped on insert)",
+    so.missingRequired([{ t: "SO", col: "SalesAgent" }], [], { SalesAgent: "" }), ["the order header has no SalesAgent"]);
+
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

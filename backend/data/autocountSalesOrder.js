@@ -99,7 +99,50 @@ async function preflight(details, header) {
     }
   }
 
+  // Every column AutoCount insists on (NOT NULL, no default) has to be on
+  // every row the app writes. Read from SQL Server's own catalogue, so a gap
+  // is reported in plain words before anything is written - slip 00431's
+  // package items (21 Dec 2026) had no Transferable, and the only sign was a
+  // raw SQL error. If the catalogue cannot be read, the write goes ahead and
+  // AutoCount still refuses anything incomplete, as before.
+  try {
+    const required = await query(
+      `SELECT c.TABLE_NAME AS t, c.COLUMN_NAME AS col
+         FROM INFORMATION_SCHEMA.COLUMNS c
+        WHERE c.TABLE_SCHEMA = 'dbo' AND c.TABLE_NAME IN ('SO', 'SODTL')
+          AND c.IS_NULLABLE = 'NO' AND c.COLUMN_DEFAULT IS NULL
+          AND c.DATA_TYPE NOT IN ('timestamp', 'rowversion')
+          AND COLUMNPROPERTY(OBJECT_ID('dbo.' + c.TABLE_NAME), c.COLUMN_NAME, 'IsIdentity') = 0
+          AND COLUMNPROPERTY(OBJECT_ID('dbo.' + c.TABLE_NAME), c.COLUMN_NAME, 'IsComputed') = 0`);
+    problems.push(...missingRequired(required, details, header));
+  } catch (e) {
+    console.warn("[autocount-so] could not read the required columns:", e.message);
+  }
+
   return problems;
+}
+
+// Columns filled in at the moment of writing, so not on the rows yet.
+const ADDED_AT_WRITE = {
+  SO: new Set(["DocKey", "LastModified", "CreatedTimeStamp", "LastModifiedUserID", "CreatedUserID"]),
+  SODTL: new Set(["DtlKey", "DocKey", "ParentDtlKey"]),
+};
+
+// Which required columns a row would go in without. A coded column left empty
+// is dropped by insertSql, so it counts as missing too.
+function missingRequired(required, details, header) {
+  const gaps = (table, row) => required
+    .filter((r) => String(r.t).toUpperCase() === table && !ADDED_AT_WRITE[table].has(r.col))
+    .map((r) => r.col)
+    .filter((c) => row[c] === undefined || row[c] === null || (CODED.has(c) && String(row[c]) === ""));
+  const out = [];
+  const head = gaps("SO", header);
+  if (head.length) out.push(`the order header has no ${head.join(", ")}`);
+  details.forEach((d, i) => {
+    const g = gaps("SODTL", d);
+    if (g.length) out.push(`line ${i + 1} (${String(d.ItemCode || d.Description || "note").trim()}) has no ${g.join(", ")}`);
+  });
+  return out.slice(0, 6);
 }
 
 // Check the user before writing anything. Failing here costs nothing; failing
@@ -406,6 +449,11 @@ function packageRows(l, pkg, seq, date, desc2, width = 200) {
     TaxType: SR9.code, TaxRate: SR9.rate,
     Tax: k.tax, LocalTax: k.tax, TaxCurrencyTax: k.tax,
     TaxableAmt: k.sub, LocalTaxableAmt: k.sub, TaxCurrencyTaxableAmt: k.sub,
+    // No Transferable yet: SODTL requires one, and slip 00431 (21 Dec 2026),
+    // the first order with a package, was refused for it. Which value
+    // AutoCount itself writes here is being read off the server
+    // (tools/show-package-transferable.js) - until then the required-columns
+    // check in preflight() stops the order in plain words, writing nothing.
     PrintOut: "T", DtlType: "P", AddToSubTotal: "T",
     StockReceived: "F", TransferedQty: 0,
     Guid: guid(),
@@ -747,4 +795,4 @@ async function createSalesOrder(payload, { dryRun = false } = {}) {
   throw new Error(`Could not allocate a document key after 4 tries: ${lastError && lastError.message}`);
 }
 
-module.exports = { createSalesOrder, buildRows, nextKey, reserveKeys, nextDocNo, writebackEnabled, keyedRows, KEY_TABLES, KEY_REG_ID };
+module.exports = { createSalesOrder, buildRows, missingRequired, nextKey, reserveKeys, nextDocNo, writebackEnabled, keyedRows, KEY_TABLES, KEY_REG_ID };
