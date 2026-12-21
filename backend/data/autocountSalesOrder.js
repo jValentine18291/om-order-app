@@ -449,12 +449,13 @@ function packageRows(l, pkg, seq, date, desc2, width = 200) {
     TaxType: SR9.code, TaxRate: SR9.rate,
     Tax: k.tax, LocalTax: k.tax, TaxCurrencyTax: k.tax,
     TaxableAmt: k.sub, LocalTaxableAmt: k.sub, TaxCurrencyTaxableAmt: k.sub,
-    // No Transferable yet: SODTL requires one, and slip 00431 (21 Dec 2026),
-    // the first order with a package, was refused for it. Which value
-    // AutoCount itself writes here is being read off the server
-    // (tools/show-package-transferable.js) - until then the required-columns
-    // check in preflight() stops the order in plain words, writing nothing.
-    PrintOut: "T", DtlType: "P", AddToSubTotal: "T",
+    // Transferable "F": SODTL requires a value, and slip 00431 (21 Dec 2026),
+    // the first order with a package, was refused for leaving it empty.
+    // AutoCount's own package items carry "F" on every DO (848), invoice
+    // (947) and cash sale (269) - only the package line itself is "T", so the
+    // package transfers as one (tools/show-package-transferable.js). Still no
+    // DeliveryDate, as on AutoCount's own.
+    Transferable: "F", PrintOut: "T", DtlType: "P", AddToSubTotal: "T",
     StockReceived: "F", TransferedQty: 0,
     Guid: guid(),
   }));

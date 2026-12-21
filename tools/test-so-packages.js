@@ -79,7 +79,11 @@ const block = (pkg) => [
   check("numbered 16, 32... of their own", kids.map((k) => k.Seq), [16, 32, 48, 64]);
   check("taxed SR9", [...new Set(kids.map((k) => k.TaxType))], ["SR9"]);
   check("their tax adds up to the package line's", money(kids.reduce((t, k) => t + k.Tax, 0)), parent.Tax);
-  check("not transferable on their own, and no delivery date", [kids[0].Transferable, kids[0].DeliveryDate], [undefined, undefined]);
+  // "F", not left empty: SODTL refuses an empty one (slip 00431, 21 Dec 2026),
+  // and "F" is what AutoCount puts on every package item of its own.
+  check("not transferable on their own, and no delivery date",
+    kids.map((k) => [k.Transferable, k.DeliveryDate]), kids.map(() => ["F", undefined]));
+  check("the package line transfers for them", parent.Transferable, "T");
   check("their models from the catalogue", kids[0].Desc2, "BK3410");
   check("no stray helper field reaches AutoCount", rows.some((r) => "_parent" in r), false);
   check("the document counts the package once", [built.totalExTax, built.net], [money(2.8 + 24.6), money(27.4 + built.totalTax)]);
@@ -121,9 +125,15 @@ const block = (pkg) => [
     { t: "SODTL", col: "Transferable" }, { t: "SODTL", col: "PrintOut" },
     { t: "SO", col: "DocKey" }, { t: "SO", col: "DocNo" }, { t: "SO", col: "Transferable" },
   ];
+  // SODTL's full list, as the server reported it on 21 Dec 2026.
+  const SODTL_REQUIRED = ["DtlKey", "DocKey", "Seq", "MainItem", "TransferedQty", "Transferable", "PrintOut", "AddToSubTotal"]
+    .map((col) => ({ t: "SODTL", col }));
   built = await so.buildRows({ slipNumber: "00431", debtorCode: "C0521", lines: block({ unit_price: 12.3, quantity: 1 }) });
-  const gaps = so.missingRequired(REQUIRED, built.details, built.header);
-  check("the four package items are named, nothing else", gaps.map((g) => g.replace(/^line \d+ /, "")),
+  check("an order with a package now has every column SODTL requires",
+    so.missingRequired(SODTL_REQUIRED, built.details, built.header), []);
+  const stripped = built.details.map((r) => (r.DtlType === "P" ? { ...r, Transferable: undefined } : r));
+  const gaps = so.missingRequired(REQUIRED, stripped, built.header);
+  check("a line without one is named, nothing else", gaps.map((g) => g.replace(/^line \d+ /, "")),
     PACKAGE_ITEMS.map((i) => `(${i.ItemCode}) has no Transferable`));
   built = await so.buildRows({ slipNumber: "00431", debtorCode: "C0521",
     lines: block({ unit_price: 12.3, quantity: 1 }).filter((l) => !l.is_package) });
