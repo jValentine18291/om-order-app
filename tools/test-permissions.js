@@ -69,20 +69,24 @@ check("and every one of them is marked as following their job",
   all.filter((u) => !u.uses_default).length, 0);
 // The four jobs, spelled out, because this is what people actually see when
 // they open the app and a silent change here is a support call.
-check("a technician gets six buttons", of("kangmin").effective_functions,
-  ["open", "view", "find", "ipl", "po", "ship"]);
-// Ten since 3 Nov 2026: Orders, for Carmen and Chiu Yan (John).
-check("sales gets ten", of("carmen").effective_functions.length, 10);
-check("the purchaser gets ten", of("iris").effective_functions.length, 10);
-check("an admin gets all eleven", of("john").effective_functions.length, 11);
-check("which is every button there is", FN.IDS.length, 11);
+// John's table, 21 Dec 2026: technicians keep Bulk Order, and Purchase
+// Orders and Shipments left them for the Purchaser card.
+check("a technician gets five buttons", of("kangmin").effective_functions,
+  ["open", "view", "find", "ipl", "bulk"]);
+// Sales: the table's ten - Open Service and Quotations in, Purchase Orders and
+// Shipments out.
+check("sales gets ten", of("carmen").effective_functions,
+  ["new", "open", "close", "view", "find", "ipl", "quote", "bulk", "qt", "requests"]);
+check("the purchaser gets Sales plus the Purchaser card's three", of("iris").effective_functions.length, 13);
+check("an admin gets all fourteen", of("john").effective_functions.length, 14);
+check("which is every button there is", FN.IDS.length, 14);
 
 console.log("\n-- giving one person their own list --");
-auth.setUserFunctions("kangmin", ["open", "view", "find", "ipl", "po", "ship", "requests"]);
+auth.setUserFunctions("kangmin", ["open", "view", "find", "ipl", "bulk", "requests"]);
 check("he has the extra one", of("kangmin").effective_functions.includes("requests"), true);
 check("and is no longer following his job", of("kangmin").uses_default, false);
 check("nobody else moved", of("ray").effective_functions,
-  ["open", "view", "find", "ipl", "po", "ship"]);
+  ["open", "view", "find", "ipl", "bulk"]);
 check("nor did the other technician's row become custom", of("ray").uses_default, true);
 
 console.log("\n-- the order is the home screen's, not the order it was sent in --");
@@ -105,11 +109,11 @@ console.log("\n-- rule 2: a person can never end up with no buttons at all --");
 // second of two answers to the same mistake.
 auth.setUserFunctions("ray", []);
 check("saving nothing puts them back on their job's list",
-  of("ray").effective_functions, ["open", "view", "find", "ipl", "po", "ship"]);
+  of("ray").effective_functions, ["open", "view", "find", "ipl", "bulk"]);
 check("and the row says so again", of("ray").uses_default, true);
 auth.setUserFunctions("ray", ["nonsense", "also-nonsense"]);
 check("so does saving nothing but nonsense",
-  of("ray").effective_functions, ["open", "view", "find", "ipl", "po", "ship"]);
+  of("ray").effective_functions, ["open", "view", "find", "ipl", "bulk"]);
 
 console.log("\n-- rule 4: ticking the job's list back puts them back ON it --");
 auth.setUserFunctions("kangmin", FN.ROLE_DEFAULTS.tech);
@@ -142,14 +146,14 @@ console.log("\n-- rule 5: one list, and it matches the buttons in the app --");
 // app-functions.js is a button that can never be granted or taken away, and
 // nothing anywhere would say so.
 const html = fs.readFileSync(path.resolve(__dirname, "..", "frontend", "index.html"), "utf8");
-// The whole home screen, to the next screen - not a fixed 8000 characters,
-// which the logs tile (2 Oct 2026) pushed the Orders tile past.
-const homeAt = html.indexOf('id="screen-home"');
-const home = html.slice(homeAt, html.indexOf('<section', homeAt + 1));
+// Service Slips and the three other cards' own screens (21 Dec 2026), each to
+// the next screen.
+const screenOf = (id) => { const at = html.indexOf(`id="${id}"`); return html.slice(at, html.indexOf("<section", at + 1)); };
+const home = ["screen-home", "screen-card-purchaser", "screen-card-accounts", "screen-card-admin"].map(screenOf).join("");
 const inHtml = [...home.matchAll(/class="home-btn[^"]*"[^>]*data-go="([a-z-]+)"/g)].map((m) => m[1]);
-// "people", "jobs", "logs" and "qt" are extras rather than jobs - decided by
-// who you are, not handed out per person - so none is on the list.
-const EXTRAS = ["people", "jobs", "logs", "qt"];
+// "people", "jobs" and "logs" are extras rather than jobs - decided by who
+// you are, not handed out per person - so none is on the list.
+const EXTRAS = ["people", "jobs", "logs"];
 check("every home button is on the list", inHtml.filter((id) =>
   !EXTRAS.includes(id) && !FN.IDS.includes(id)), []);
 check("and every one on the list is a home button", FN.IDS.filter((id) => !inHtml.includes(id)), []);

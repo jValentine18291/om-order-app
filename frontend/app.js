@@ -76,7 +76,7 @@ function formatDate(ts) {
 // ---- Screen navigation -----------------------------------------------------
 // "purchase" is the part-requests list (Orders); "po" and "po-detail" are the
 // supplier purchase orders. Different things, named apart on purpose.
-const SCREENS = ["role", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs"];
+const SCREENS = ["role", "hub", "card-purchaser", "card-accounts", "card-admin", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs"];
 
 // ---- Who is using this phone ------------------------------------------------
 // Staff pick their name once per phone; the choice is remembered and decides
@@ -109,7 +109,8 @@ const STAFF = [
   { id: "khoon",     name: "Uncle Khoon", group: "admin" },
   { id: "shirley",   name: "Shirley",     group: "admin" },
   { id: "john",      name: "John",        group: "admin" },
-  { id: "alvin",     name: "Alvin",       group: "admin" },
+  // Logistics since 21 Dec 2026 (John): the Sales buttons, Quotations included.
+  { id: "alvin",     name: "Alvin",       group: "sales" },
 ];
 
 // The initials recorded against a part. The four technicians keep the codes
@@ -161,6 +162,38 @@ function rememberedFunctions() {
     return Array.isArray(list) && list.length ? list : null;
   } catch (_) { return null; }
 }
+// THE SAME FOR JOBS (21 Dec 2026), which decide the cards. Nothing remembered
+// means the jobs John's table started everybody on (SEED_JOBS).
+const JOBS_KEY = "om_jobs";
+function rememberJobs(list) {
+  try {
+    if (Array.isArray(list) && list.length) localStorage.setItem(JOBS_KEY, JSON.stringify(list));
+    else localStorage.removeItem(JOBS_KEY);
+  } catch (_) {}
+}
+function rememberedJobs() {
+  try {
+    const raw = localStorage.getItem(JOBS_KEY);
+    const list = raw ? JSON.parse(raw) : null;
+    return Array.isArray(list) && list.length ? list : null;
+  } catch (_) { return null; }
+}
+// Who this phone's person is, as far as the job rules are concerned: the
+// server's last answer about their jobs and buttons, else the starting table.
+function meForRules() {
+  const u = getUser();
+  if (!u) return null;
+  return { id: u.id, role: getRole(), jobs: rememberedJobs(), functions: rememberedFunctions() };
+}
+function myCards() {
+  return window.OM_FUNCTIONS ? OM_FUNCTIONS.cardsFor(meForRules()) : ["service"];
+}
+// The screen this person starts on: the cards when there is more than one,
+// Service Slips when there is not.
+function startScreen() {
+  return myCards().length > 1 ? "hub" : "home";
+}
+
 // The group is still stored under the old key. Everything that already keyed
 // off a role - the Chinese layer, the home buttons, the price permissions -
 // keeps working, and a phone that had only a role set simply picks a name once.
@@ -181,7 +214,7 @@ function setUser(id) {
   } catch (_) {}
   // A different person on this phone starts from their job's list, not from
   // whatever the last one had been given.
-  if (changed) rememberFunctions(null);
+  if (changed) { rememberFunctions(null); rememberJobs(null); }
 }
 // The person's name, for anything that records who did something.
 function userName() {
@@ -225,7 +258,8 @@ async function renderPeople() {
     return;
   }
 
-  const ROLE = { sales: "Sales", tech: "Technician", purchaser: "Purchaser", admin: "Admin" };
+  const jobsText = (u) => (u.effective_jobs || [])
+    .map((j) => (OM_FUNCTIONS.JOBS.find((x) => x.id === j) || { label: j }).label).join(" · ") || "No job";
   list.innerHTML = people.map((u) => {
     // Three states, and the one that matters is the middle one: somebody who
     // has been let in but has not been to the app yet.
@@ -240,13 +274,13 @@ async function renderPeople() {
     // spelling out for the few who are not.
     const fns = u.effective_functions || [];
     const how = u.uses_default
-      ? `the usual ${escapeHtml(ROLE[u.role] || u.role)} buttons`
+      ? `the usual buttons for ${escapeHtml(jobsText(u))}`
       : `<strong>${fns.length} button${fns.length === 1 ? "" : "s"}, chosen</strong>`;
     return `
       <div class="pp-row${u.active ? "" : " pp-row-gone"}">
         <span class="pp-main">
           <span class="pp-name">${escapeHtml(u.name)}</span>
-          <span class="pp-sub">${escapeHtml(ROLE[u.role] || u.role)}${
+          <span class="pp-sub">${escapeHtml(jobsText(u))}${
             on ? ` · signed in on ${on} device${on === 1 ? "" : "s"}` : ""}</span>
           <span class="pp-sub pp-fns">Home screen: ${how}</span>
           ${tag}
@@ -254,6 +288,7 @@ async function renderPeople() {
         <span class="pp-acts">
           <button type="button" class="pp-act" data-reset="${escapeAttr(u.id)}">${
             u.has_password ? "Reset" : "Let them in"}</button>
+          <button type="button" class="pp-act pp-act-quiet" data-jobs="${escapeAttr(u.id)}">Jobs</button>
           <button type="button" class="pp-act pp-act-quiet" data-fns="${escapeAttr(u.id)}">Buttons</button>
         </span>
       </div>`;
@@ -264,6 +299,9 @@ async function renderPeople() {
   );
   list.querySelectorAll("[data-fns]").forEach((b) =>
     b.addEventListener("click", () => editFunctions(b.dataset.fns, people))
+  );
+  list.querySelectorAll("[data-jobs]").forEach((b) =>
+    b.addEventListener("click", () => editJobs(b.dataset.jobs, people))
   );
 
   devices.innerHTML = sessions.length
@@ -304,18 +342,19 @@ async function renderPeople() {
 async function editFunctions(id, people) {
   const who = (people || []).find((u) => u.id === id);
   if (!who || !window.OM_FUNCTIONS) return;
-  const ROLE = { sales: "Sales", tech: "Technician", purchaser: "Purchaser", admin: "Admin" };
+  const jobsLabel = (who.effective_jobs || [])
+    .map((j) => (OM_FUNCTIONS.JOBS.find((x) => x.id === j) || { label: j }).label).join(" + ");
   const has = who.effective_functions || [];
-  const base = OM_FUNCTIONS.ROLE_DEFAULTS[who.role] || [];
+  const base = OM_FUNCTIONS.defaultsFor({ ...who, functions: null, jobs: who.effective_jobs });
 
   const picked = await confirmAction({
     title: `${who.name}'s home screen`,
     sub: `Tick what ${who.name} can see. Everything else stays hidden for them.`,
     detail: who.uses_default
-      ? `${who.name} is on the usual ${ROLE[who.role] || who.role} list. Change a tick ` +
+      ? `${who.name} is on the usual ${jobsLabel} list. Change a tick ` +
         `and it becomes theirs alone; tick it back to match and they go back on the ` +
         `usual list. At least one has to stay ticked.`
-      : `${who.name} has their own list. The usual ${ROLE[who.role] || who.role} list is ` +
+      : `${who.name} has their own list. The usual ${jobsLabel} list is ` +
         `${base.length} buttons — tick it to match and they go back on it. At least one ` +
         `has to stay ticked.`,
     ok: "Save",
@@ -327,7 +366,7 @@ async function editFunctions(id, people) {
       // What the button does, plus whether it is one their job normally gets.
       // Without the second half "Orders" ticked for a technician looks like a
       // mistake rather than a decision.
-      sub: f.hint + (base.includes(f.id) ? "" : ` · not usually ${ROLE[who.role] || who.role}`),
+      sub: f.hint + (base.includes(f.id) ? "" : ` · not usually ${jobsLabel}`),
       checked: has.includes(f.id),
     })),
   });
@@ -348,6 +387,54 @@ async function editFunctions(id, people) {
     // If John has just changed his OWN, his home screen changes under him.
     const me = getUser();
     if (me && me.id === id) { rememberFunctions(r.effective_functions); applyRoleToHome(); }
+    renderPeople();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+// WHICH JOBS ONE PERSON HAS (21 Dec 2026, John's table). The jobs decide the
+// cards on their first screen, the usual buttons, and - through the one
+// workflow role worked out from them - their notifications and permissions.
+// A Manager is everything but Admin; Admin is People & devices.
+async function editJobs(id, people) {
+  const who = (people || []).find((u) => u.id === id);
+  if (!who || !window.OM_FUNCTIONS) return;
+  const has = who.effective_jobs || [];
+  const HINT = {
+    manager: "Every card except Admin",
+    admin: "Everything, including People & devices",
+    accounts: "Service Slips and Accounts",
+    purchaser: "Service Slips and Purchaser",
+    sales: "Straight into Service Slips",
+    logistics: "Straight into Service Slips, Sales buttons",
+    tech: "Straight into Service Slips, workshop buttons, Chinese",
+  };
+  const picked = await confirmAction({
+    title: `${who.name}'s jobs`,
+    sub: `Tick every job ${who.name} does. Their first screen shows the cards those jobs give.`,
+    detail: who.uses_default
+      ? "Their buttons follow their jobs, so they change with this."
+      : `${who.name} has their own list of buttons, which stays as it is. Use Buttons to put them back on the usual list.`,
+    ok: "Save",
+    choices: OM_FUNCTIONS.JOBS.map((j) => ({
+      id: j.id, label: j.label, mono: false, sub: HINT[j.id] || "", checked: has.includes(j.id),
+    })),
+  });
+  if (!picked.length) return;
+  try {
+    const r = await api(`/api/admin/users/${encodeURIComponent(id)}/jobs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobs: picked }),
+    });
+    toast(`${who.name}: ${(r.effective_jobs || []).map((j) => (OM_FUNCTIONS.JOBS.find((x) => x.id === j) || { label: j }).label).join(" + ")}`, "ok");
+    const me = getUser();
+    if (me && me.id === id) {
+      rememberJobs(r.effective_jobs); rememberFunctions(r.effective_functions);
+      if ((r.role === "tech") === (getRole() === "tech")) setRole(r.role);
+      applyRoleToHome();
+    }
     renderPeople();
   } catch (e) {
     toast(e.message, "err");
@@ -421,6 +508,12 @@ async function loadAuthState() {
     const mine = me && (authState.users || []).find((u) => u.id === me.id);
     if (mine && Array.isArray(mine.functions)) {
       rememberFunctions(mine.functions);
+      if (Array.isArray(mine.jobs)) rememberJobs(mine.jobs);
+      // The server's workflow role wins over the one this file was written
+      // with, so a change of job on People & devices reaches the phone -
+      // except across the technician line, which needs the Chinese layer and
+      // so a reload; that happens the next time they pick their name.
+      if (mine.role && mine.role !== getRole() && (mine.role === "tech") === (getRole() === "tech")) setRole(mine.role);
       if (typeof applyRoleToHome === "function") applyRoleToHome();
     }
   } catch (_) {
@@ -530,7 +623,7 @@ async function signinSubmit() {
     // setUser keeps the rest of the app working exactly as it did: it is what
     // every screen reads to know whose initials go on a part.
     signinBusy = false;
-    chooseUser(signedInAs, { signedIn: true, functions: r.user && r.user.functions });
+    chooseUser(signedInAs, { signedIn: true, functions: r.user && r.user.functions, jobs: r.user && r.user.jobs, role: r.user && r.user.role });
     return;
   } catch (e) {
     // The two ways the screen can be asking the wrong question, both of which
@@ -696,9 +789,17 @@ function chooseUser(id, opts) {
   // accompany - and a phone signing in as somebody with an unusual set of
   // buttons would show them the job's ordinary set until the next page load.
   if (fns) rememberFunctions(fns);
+  // Their jobs and role as the server has them, from the sign-in or from the
+  // list the picker was drawn from.
+  const known = (authState.users || []).find((u) => u.id === id) || {};
+  const jobs = (opts && opts.jobs) || known.jobs;
+  if (Array.isArray(jobs)) rememberJobs(jobs);
+  if (!fns && Array.isArray(known.functions)) rememberFunctions(known.functions);
+  const serverRole = (opts && opts.role) || known.role;
+  if (serverRole && (serverRole === "tech") === (next.group === "tech")) setRole(serverRole);
   if (reload) { location.reload(); return; }
   applyRoleToHome();
-  showScreen("home");
+  showScreen(startScreen());
 }
 // The language switch in the topbar. Everyone's, not the technicians' alone -
 // the office asked for it, and there was never a reason it should not be.
@@ -788,9 +889,24 @@ function applyRoleToHome() {
   // handing out someone else's functions is worse than an empty screen.
   const allowed = rememberedFunctions()
     || (window.OM_FUNCTIONS ? OM_FUNCTIONS.functionsFor({ role }) : []);
-  document.querySelectorAll("#screen-home .home-btn").forEach((b) => {
+  const CARD_BTNS = "#screen-home .home-btn, #screen-card-purchaser .home-btn, #screen-card-accounts .home-btn";
+  document.querySelectorAll(CARD_BTNS).forEach((b) => {
     b.style.display = allowed.includes(b.dataset.go) ? "flex" : "none";
   });
+  // THE CARDS (21 Dec 2026). Shown when the person has something on them;
+  // with only one, the cards screen is never shown at all.
+  const cards = myCards();
+  document.querySelectorAll("#hub-cards .hub-card").forEach((c) => {
+    c.style.display = cards.includes(c.dataset.card) ? "" : "none";
+  });
+  const multi = cards.length > 1;
+  // The notifications switch and Switch role live on the screen they start on.
+  const footer = $("home-footer");
+  const footerHome = multi ? $("hub-footer") : $("screen-home");
+  if (footer && footerHome && footer.parentNode !== footerHome) footerHome.appendChild(footer);
+  // Service Slips says what it is once it is one card of several.
+  const svcTitle = document.querySelector("#screen-home .page-title");
+  if (svcTitle) svcTitle.textContent = multi ? "Service Slips" : "What would you like to do?";
   // People & devices is admin's, and appears as soon as an admin is SIGNED
   // IN - not only once the switch is on. That was the other half of the same
   // mistake: the screen for handing out codes was hidden until the thing it
@@ -801,7 +917,10 @@ function applyRoleToHome() {
   // and setting it first meant setting it and then being overruled a line
   // later. It looked exactly like the permission check being wrong.
   const people = $("home-people");
-  if (people) people.style.display = (role === "admin" && !!authToken()) ? "flex" : "none";
+  const adminJob = !!(window.OM_FUNCTIONS && OM_FUNCTIONS.isAdmin(meForRules()));
+  if (people) people.style.display = (adminJob && !!authToken()) ? "flex" : "none";
+  const note = $("admin-signin-note");
+  if (note) note.style.display = (adminJob && !authToken()) ? "" : "none";
   // The common jobs, John's alone - and NOT behind the login switch the way
   // People is: the jobs are the workshop's, and the strip needs editing
   // whether or not anybody signs in yet. Same "after the loop" reason as above.
@@ -816,19 +935,8 @@ function applyRoleToHome() {
     const mine = !!(window.OM_FUNCTIONS && OM_FUNCTIONS.canDownloadLogs && OM_FUNCTIONS.canDownloadLogs(getUser()));
     logsTile.style.display = mine ? "flex" : "none";
   }
-  // Quotations (23 Oct 2026): the eight John named, by person rather than by
-  // job, so the loop above (which only knows jobs) hides it first.
-  const qtTile = $("home-qt");
-  if (qtTile) {
-    const mine = !!(window.OM_FUNCTIONS && OM_FUNCTIONS.canViewQuotations && OM_FUNCTIONS.canViewQuotations(getUser()));
-    qtTile.style.display = mine ? "flex" : "none";
-  }
-  // The Admin row at the bottom (6 Oct 2026): shown when any of its three is.
-  const adminRow = $("home-admin-row");
-  if (adminRow) {
-    adminRow.style.display = [...adminRow.querySelectorAll(".home-btn")]
-      .some((b) => b.style.display !== "none") ? "" : "none";
-  }
+  // Quotations is an ordinary function since 21 Dec 2026 - the loop above
+  // decides it. The Admin row moved to the Admin card the same day.
   updateSignOutButton();
   updateLangToggle();
   // Declared further down; guard so this is safe during startup.
@@ -843,6 +951,8 @@ function applyRoleToHome() {
       : role === "admin" ? "role-badge-admin" : "role-badge-sales";
     badge.textContent = u ? u.name : (GROUP_LABEL[role] || "");
     badge.className = "role-badge " + cls;
+    const hub = $("hub-badge");
+    if (hub) { hub.textContent = badge.textContent; hub.className = badge.className; }
   }
   updatePurchaserNotify(role);
 }
@@ -851,27 +961,37 @@ function applyRoleToHome() {
 // ordered. Tapping it opens the Requested Parts list. Fails silently — a
 // broken badge must never disturb the home screen.
 async function updatePurchaserNotify(role) {
-  const bar = $("pu-notify");
-  if (!bar) return;
-  if (role !== "purchaser") { bar.style.display = "none"; return; }
+  // On whichever screen the purchaser starts on - the cards, since 21 Dec 2026.
+  const bars = [$("pu-notify"), $("hub-notify")].filter(Boolean);
+  if (!bars.length) return;
+  const hide = () => bars.forEach((b) => { b.style.display = "none"; });
+  if (role !== "purchaser") { hide(); return; }
   try {
     const data = await api(`/api/part-requests/count`);
     const n = Number(data.count) || 0;
     if (n > 0) {
-      bar.innerHTML = `🛒 <strong>${n} part${n === 1 ? "" : "s"}</strong> requested for ordering — tap to view`;
-      bar.style.display = "block";
-    } else {
-      bar.style.display = "none";
-    }
-  } catch (_) {
-    bar.style.display = "none";
-  }
+      bars.forEach((bar) => {
+        bar.innerHTML = `🛒 <strong>${n} part${n === 1 ? "" : "s"}</strong> requested for ordering — tap to view`;
+        bar.style.display = "block";
+      });
+    } else hide();
+  } catch (_) { hide(); }
 }
 $("pu-notify").addEventListener("click", () => enterPurchaser());
+$("hub-notify").addEventListener("click", () => { currentCard = "purchaser"; enterPurchaser(); });
+document.querySelectorAll("#hub-cards .hub-card").forEach((c) =>
+  c.addEventListener("click", () => openCard(c.dataset.card))
+);
 function showScreen(name) {
   SCREENS.forEach((s) => $("screen-" + s).classList.toggle("active", s === name));
-  // Home link visible everywhere except home/role
-  $("home-link").style.display = (name === "home" || name === "role") ? "none" : "inline-flex";
+  shownScreen = name;
+  const card = Object.keys(CARD_SCREEN).find((k) => CARD_SCREEN[k] === name);
+  if (card) currentCard = card;
+  // Home link visible everywhere except the screen this person starts on and
+  // the picker. With cards, it is visible on Service Slips too - that is how
+  // a Manager gets back to the cards.
+  const start = startScreen();
+  $("home-link").style.display = (name === start || name === "role" || name === "hub") ? "none" : "inline-flex";
   // And the way back one step, on the only screen that has one.
   // One step back, on the screens that have somewhere to go: the slip screen
   // returns to its list, and one purchase order returns to the list of them.
@@ -921,7 +1041,26 @@ async function goHome() {
   session.slipNumber = null; session.slip = null; session.machineId = null; session.technician = "";
   if (!getUser()) { renderStaffPicker(); showScreen("role"); return; }
   applyRoleToHome();
-  showScreen("home");
+  showScreen(homeTarget());
+}
+
+// WHERE "HOME" GOES (21 Dec 2026). From a card's own screen, back to the
+// cards. From anything opened off a card, back to that card - so Iris in
+// Shipments lands on Purchaser, not two taps away. For somebody with one card
+// it is Service Slips, as it always was.
+let currentCard = "service";
+const CARD_SCREEN = { service: "home", purchaser: "card-purchaser", accounts: "card-accounts", admin: "card-admin" };
+const CARD_SCREENS = Object.values(CARD_SCREEN);
+let shownScreen = "";
+function homeTarget() {
+  if (myCards().length <= 1) return "home";
+  if (shownScreen === "hub" || CARD_SCREENS.includes(shownScreen)) return "hub";
+  return CARD_SCREEN[currentCard] || "hub";
+}
+function openCard(card) {
+  currentCard = card;
+  applyRoleToHome();
+  showScreen(CARD_SCREEN[card] || "home");
 }
 
 // Shown only where there is something to sign out OF.
@@ -10825,6 +10964,10 @@ document.querySelectorAll(".home-btn").forEach((b) =>
     else if (go === "people") { showScreen("people"); renderPeople(); }
     else if (go === "jobs") { showScreen("jobs"); renderJobsAdmin(); }
     else if (go === "logs") { downloadLogs(b); }
+    // The two old dashboards, until steps 2 and 3 bring them into the app.
+    // Same server, same certificate, their own ports.
+    else if (go === "stock") { window.open(`https://${location.hostname}:8446/`, "_blank", "noopener"); }
+    else if (go === "accsales") { window.open(`https://${location.hostname}:8447/`, "_blank", "noopener"); }
   })
 );
 $("home-link").addEventListener("click", goHome);
@@ -13337,6 +13480,8 @@ async function refreshQuoteCount() {
     const n = rows.filter((s) => Number(s.to_quote) > 0).length;
     badge.textContent = String(n);
     badge.style.display = n ? "grid" : "none";
+    const hubCount = $("hub-quote-count");
+    if (hubCount) { hubCount.textContent = String(n); hubCount.style.display = n ? "grid" : "none"; }
   } catch (_) {
     badge.style.display = "none";
   }
@@ -14906,7 +15051,7 @@ wireSigninPad();
   if (!authState.require_login && !authToken()) {
     // Nobody signed in and nothing requiring it: exactly as the app has
     // always behaved.
-    if (getUser()) { applyRoleToHome(); showScreen("home"); }
+    if (getUser()) { applyRoleToHome(); showScreen(startScreen()); }
     else { renderStaffPicker(); showScreen("role"); }
     return;
   }
@@ -14920,8 +15065,10 @@ wireSigninPad();
     // given a different job keeps working, under the job they have now.
     setUser(me.id);
     rememberFunctions(me.functions);
+    if (Array.isArray(me.jobs)) rememberJobs(me.jobs);
+    if (me.role && (me.role === "tech") === (getRole() === "tech")) setRole(me.role);
     applyRoleToHome();
-    showScreen("home");
+    showScreen(startScreen());
   } else {
     setAuthToken("");
     setUser(null);

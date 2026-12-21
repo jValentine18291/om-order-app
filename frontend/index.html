@@ -145,6 +145,124 @@
       <div id="devices-list"></div>
     </section>
 
+    <!-- ============ SCREEN: CARDS (21 Dec 2026) ============ -->
+    <!-- John: the first screen shows up to four square cards, by job -
+         Service Slips, Accounts, Purchaser, Admin. Anybody with only one
+         (Sales, Logistics, technicians) never sees this and opens Service
+         Slips straight away. Which cards: cardsFor() in app-functions.js. -->
+    <section id="screen-hub" class="screen">
+      <button class="pu-notify" id="hub-notify" style="display:none;"></button>
+      <div class="section-head">
+        <div class="home-head-row">
+          <div class="home-head-top">
+            <span class="role-badge" id="hub-badge"></span>
+          </div>
+          <h2 class="page-title">What would you like to do?</h2>
+        </div>
+      </div>
+      <div class="hub-cards" id="hub-cards">
+        <button class="hub-card hub-service" data-card="service" type="button">
+          <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+          <span class="hub-txt"><strong>Service Slips</strong><small>Slips, parts and quotes</small></span>
+          <span class="home-count hub-count" id="hub-quote-count" style="display:none;"></span>
+        </button>
+        <button class="hub-card hub-accounts" data-card="accounts" type="button">
+          <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg></span>
+          <span class="hub-txt"><strong>Accounts</strong><small>Sales reports</small></span>
+        </button>
+        <button class="hub-card hub-purchaser" data-card="purchaser" type="button">
+          <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
+          <span class="hub-txt"><strong>Purchaser</strong><small>Orders, shipments, stock</small></span>
+          <span class="home-count hub-count" id="hub-order-count" style="display:none;"></span>
+        </button>
+        <button class="hub-card hub-admin" data-card="admin" type="button">
+          <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span class="hub-txt"><strong>Admin</strong><small>People and devices</small></span>
+        </button>
+      </div>
+      <div id="hub-footer"></div>
+    </section>
+
+    <!-- ============ SCREEN: PURCHASER CARD ============ -->
+    <section id="screen-card-purchaser" class="screen">
+      <div class="section-head page-head">
+        <h2 class="page-title">Purchaser</h2>
+      </div>
+      <div class="home-actions">
+        <button class="home-btn home-buy" data-go="requests">
+          <span class="home-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          </span>
+          <span class="home-txt"><strong>Orders</strong><small>Part orders and their status</small></span>
+        </button>
+        <button class="home-btn home-buy" data-go="ship">
+          <span class="home-ic">
+            <!-- A container. The shipment is the box of goods, not the paperwork. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="1"/><path d="M6 7v12M10 7v12M14 7v12M18 7v12"/></svg>
+          </span>
+          <span class="home-txt"><strong>Shipments</strong><small>What is on its way, and when it lands</small></span>
+        </button>
+        <button class="home-btn home-buy" data-go="po">
+          <span class="home-ic">
+            <!-- A ship. What is being tracked is goods on their way here, and
+                 nothing else on this screen means that. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17a3 3 0 0 0 3 1.8 3 3 0 0 0 3-1.8 3 3 0 0 0 3 1.8 3 3 0 0 0 3-1.8 3 3 0 0 0 3 1.8A3 3 0 0 0 21 17"/><path d="M5 14V8l7-3 7 3v6"/><path d="M12 5V3"/></svg>
+          </span>
+          <span class="home-txt"><strong>Purchase Orders</strong><small>What is on order and where it is</small></span>
+        </button>
+        <button class="home-btn home-buy" data-go="stock">
+          <span class="home-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+          </span>
+          <span class="home-txt"><strong>Stock Watch</strong><small>Low stock, top 100 sold, discontinue list, item search</small></span>
+          <span class="home-ext" aria-hidden="true">&#8599;</span>
+        </button>
+      </div>
+      <p class="nsm-hint card-note">Stock Watch opens the purchasing dashboard as it is today. It moves into this app next.</p>
+    </section>
+
+    <!-- ============ SCREEN: ACCOUNTS CARD ============ -->
+    <section id="screen-card-accounts" class="screen">
+      <div class="section-head page-head">
+        <h2 class="page-title">Accounts</h2>
+      </div>
+      <div class="home-actions">
+        <button class="home-btn home-acc" data-go="accsales">
+          <span class="home-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
+          </span>
+          <span class="home-txt"><strong>Sales &amp; Accounting</strong><small>Sales by month, type and item, and margin</small></span>
+          <span class="home-ext" aria-hidden="true">&#8599;</span>
+        </button>
+      </div>
+      <p class="nsm-hint card-note">Opens the sales and accounting dashboard as it is today. It moves into this app after Stock Watch.</p>
+    </section>
+
+    <!-- ============ SCREEN: ADMIN CARD ============ -->
+    <!-- John's tools moved here from the bottom of Service Slips. Each keeps its
+         own rule: Common jobs and Download logs are John's alone, People &
+         devices is the Admin job's, once signed in. -->
+    <section id="screen-card-admin" class="screen">
+      <div class="section-head page-head">
+        <h2 class="page-title">Admin</h2>
+      </div>
+      <div class="home-actions">
+        <button class="home-btn home-all" data-go="people" id="home-people" style="display:none">
+          <span class="home-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="home-txt"><strong>People &amp; devices</strong><small>Codes, jobs and signed-in phones</small></span>
+        </button>
+        <button class="home-btn home-all" data-go="jobs" id="home-jobs" style="display:none">
+          <span class="home-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+          <span class="home-txt"><strong>Common jobs</strong><small>The buttons on every machine sheet</small></span>
+        </button>
+        <button class="home-btn home-all" data-go="logs" id="home-logs" style="display:none">
+          <span class="home-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 11v8"/></svg></span>
+          <span class="home-txt"><strong>Download logs</strong><small>Every record the app keeps, as a workbook</small></span>
+        </button>
+      </div>
+      <p class="nsm-hint card-note" id="admin-signin-note" style="display:none">People &amp; devices appears once you are signed in with your 6-digit code.</p>
+    </section>
+
     <!-- ============ SCREEN: HOME ============ -->
     <section id="screen-home" class="screen">
       <button class="pu-notify" id="pu-notify" style="display:none;"></button>
@@ -210,24 +328,9 @@
           </span>
           <span class="home-txt"><strong>Bulk Order</strong><small>Request several parts at once</small></span>
         </button>
-        <button class="home-btn home-buy" data-go="ship">
-          <span class="home-ic">
-            <!-- A container. The shipment is the box of goods, not the paperwork. -->
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="1"/><path d="M6 7v12M10 7v12M14 7v12M18 7v12"/></svg>
-          </span>
-          <span class="home-txt"><strong>Shipments</strong><small>What is on its way, and when it lands</small></span>
-        </button>
-        <button class="home-btn home-buy" data-go="po">
-          <span class="home-ic">
-            <!-- A ship. What is being tracked is goods on their way here, and
-                 nothing else on this screen means that. -->
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17a3 3 0 0 0 3 1.8 3 3 0 0 0 3-1.8 3 3 0 0 0 3 1.8 3 3 0 0 0 3-1.8 3 3 0 0 0 3 1.8A3 3 0 0 0 21 17"/><path d="M5 14V8l7-3 7 3v6"/><path d="M12 5V3"/></svg>
-          </span>
-          <span class="home-txt"><strong>Purchase Orders</strong><small>What is on order and where it is</small></span>
-        </button>
-        <!-- AutoCount's quotations, read-only (23 Oct 2026). Shown only to the
-             eight in canViewQuotations - set in applyRoleToHome, not by job. -->
-        <button class="home-btn home-buy" data-go="qt" id="home-qt" style="display:none">
+        <!-- AutoCount's quotations, read-only (23 Oct 2026). A function like the
+             rest since 21 Dec 2026: on the Sales list, so every job but Technician. -->
+        <button class="home-btn home-buy" data-go="qt" id="home-qt">
           <span class="home-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h3M8 17h3M14 13h2M14 17h2"/></svg>
           </span>
@@ -240,6 +343,11 @@
           <span class="home-txt"><strong>Orders</strong><small>Part orders and their status</small></span>
         </button>
       </div>
+      <!-- The notifications switch and Switch role. ONE copy, moved by
+           applyRoleToHome() to whichever screen the person starts on: the
+           cards (screen-hub) for anybody with more than one, Service Slips
+           for everybody else. -->
+      <div id="home-footer">
       <!-- NOTIFICATIONS LIVE HERE, on the screen everybody starts on.
            John, 29 Sep 2026: "the only way to turn on push notifications is on
            the Need to Quote page, which technicians don't have access to."
@@ -261,25 +369,8 @@
            so the button explains where to undo it rather than vanishing, which
            read as the feature having disappeared. -->
       <div class="push-help" id="push-help-home" style="display:none;"></div>
-      <!-- JOHN'S TOOLS, at the bottom and small (6 Oct 2026): Common jobs,
-           Download logs, People & devices. Each keeps its own rule for who sees
-           it (canEditCommonJobs, canDownloadLogs, admin + signed in); the row
-           and its label hide when none of them is showing. -->
-      <div class="home-admin-row" id="home-admin-row" style="display:none">
-        <p class="home-admin-label">Admin</p>
-        <div class="home-admin-pills">
-          <button class="home-btn home-pill" data-go="jobs" id="home-jobs" style="display:none">
-            <span class="home-pill-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span>Common jobs</span>
-          </button>
-          <button class="home-btn home-pill" data-go="logs" id="home-logs" style="display:none">
-            <span class="home-pill-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 11v8"/></svg></span><span>Download logs</span>
-          </button>
-          <button class="home-btn home-pill" data-go="people" id="home-people" style="display:none">
-            <span class="home-pill-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>People &amp; devices</span>
-          </button>
-        </div>
-      </div>
       <button class="switch-role" id="switch-role">Switch role</button>
+      </div>
     </section>
 
     <!-- ============ SCREEN: COMMON JOBS (John) ============ -->

@@ -83,7 +83,7 @@ function createSession(userId, device) {
 function sessionUser(token) {
   if (!token) return null;
   const row = db.prepare(
-    `SELECT s.id AS session_id, u.id, u.name, u.role, u.tech, u.active, u.functions
+    `SELECT s.id AS session_id, u.id, u.name, u.role, u.tech, u.active, u.functions, u.jobs
        FROM app_sessions s JOIN app_users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.revoked_at IS NULL`
   ).get(tokenHash(token));
@@ -123,7 +123,7 @@ function listSessions(userId) {
 // and a hash has no business travelling to a browser on either trip.
 function listUsers({ activeOnly = false } = {}) {
   return db.prepare(
-    `SELECT id, name, role, tech, active, setup_open, functions,
+    `SELECT id, name, role, tech, active, setup_open, functions, jobs,
             CASE WHEN password_hash = '' OR password_hash IS NULL THEN 0 ELSE 1 END AS has_password,
             password_set_at
        FROM app_users ${activeOnly ? "WHERE active = 1" : ""} ORDER BY role, name`
@@ -139,8 +139,20 @@ function withFunctions(row) {
   if (!row) return row;
   let own = null;
   try { own = row.functions ? JSON.parse(row.functions) : null; } catch (_) { own = null; }
-  const user = { ...row, functions: Array.isArray(own) ? own : null };
-  return { ...user, effective_functions: FN.functionsFor(user), uses_default: FN.isDefault(user) };
+  let jobs = null;
+  try { jobs = row.jobs ? JSON.parse(row.jobs) : null; } catch (_) { jobs = null; }
+  const user = { ...row, functions: Array.isArray(own) ? own : null,
+                 jobs: Array.isArray(jobs) ? FN.cleanJobs(jobs) : null };
+  return { ...user, effective_functions: FN.functionsFor(user), uses_default: FN.isDefault(user),
+           effective_jobs: FN.jobsOf(user), cards: FN.cardsFor(user) };
+}
+
+// One person, worked out the same way a session is. For the server while
+// signing in is switched off, when all it has is the id a phone sent.
+function userById(id) {
+  const row = db.prepare("SELECT id, name, role, tech, active, functions, jobs FROM app_users WHERE id = ?")
+    .get(String(id || ""));
+  return row ? withFunctions(row) : null;
 }
 
 // Give somebody their own list, or put them back on their job's.
@@ -151,18 +163,48 @@ function withFunctions(row) {
 // safer way round - the alternative is a screen with nothing on it and no
 // explanation.
 function setUserFunctions(userId, list) {
-  const user = db.prepare("SELECT id, role FROM app_users WHERE id = ?").get(String(userId));
-  if (!user) { const e = new Error("No such person."); e.status = 404; throw e; }
+  const row = db.prepare("SELECT id, role, jobs FROM app_users WHERE id = ?").get(String(userId));
+  if (!row) { const e = new Error("No such person."); e.status = 404; throw e; }
+  const user = withFunctions(row);
   const clean = FN.clean(list);
   // Ticking exactly what the job gives is not a custom list, it is the job -
   // so it is stored as nothing. That is how somebody is put BACK on their
   // job's list: tick it to match and save. Without this the row would say
   // "custom" forever, and a later change to what Technicians get would pass
   // this person by without anybody noticing.
-  const same = clean.length && FN.isDefault({ role: user.role, functions: clean });
+  const same = clean.length && FN.isDefault({ ...user, functions: clean });
   db.prepare("UPDATE app_users SET functions = ? WHERE id = ?")
     .run(clean.length && !same ? JSON.stringify(clean) : null, String(userId));
   return withFunctions(db.prepare("SELECT * FROM app_users WHERE id = ?").get(String(userId)));
+}
+
+// WHICH JOBS ONE PERSON HAS (21 Dec 2026). The jobs decide the cards and the
+// usual buttons; the workflow role every route keys off follows from them,
+// and so does the role written against each of their phones' notifications -
+// otherwise Alvin, moved from Admin to Logistics, would go on receiving
+// Admin's notifications until he turned them off and on again.
+//
+// Two refusals. Nobody is left with no job at all - that is a person with no
+// app. And the last Admin cannot be taken off Admin: People & devices would
+// then belong to nobody, and nothing in the app could hand it back.
+function setUserJobs(userId, list) {
+  const id = String(userId);
+  const user = db.prepare("SELECT id FROM app_users WHERE id = ?").get(id);
+  if (!user) { const e = new Error("No such person."); e.status = 404; throw e; }
+  const jobs = FN.cleanJobs(list);
+  if (!jobs.length) { const e = new Error("Give them at least one job."); e.status = 400; throw e; }
+  if (!jobs.includes("admin")) {
+    const others = db.prepare("SELECT id, role, jobs FROM app_users WHERE active = 1 AND id <> ?").all(id)
+      .map(withFunctions).filter((u) => FN.isAdmin(u));
+    if (!others.length) {
+      const e = new Error("Somebody has to stay an Admin, or nobody could manage People & devices.");
+      e.status = 409; throw e;
+    }
+  }
+  const role = FN.roleForJobs(jobs);
+  db.prepare("UPDATE app_users SET jobs = ?, role = ? WHERE id = ?").run(JSON.stringify(jobs), role, id);
+  try { db.prepare("UPDATE push_subscriptions SET role = ? WHERE user_id = ?").run(role, id); } catch (_) {}
+  return withFunctions(db.prepare("SELECT * FROM app_users WHERE id = ?").get(id));
 }
 
 // SIX DIGITS. John's call, and the right trade for a workshop: it is typed on
@@ -284,7 +326,7 @@ function login(userId, password, device) {
     token,
     user: {
       id: user.id, name: user.name, role: user.role, tech: user.tech || "",
-      functions: full.effective_functions,
+      functions: full.effective_functions, jobs: full.effective_jobs,
     },
   };
 }
@@ -307,7 +349,7 @@ function setRequireLogin(on) {
 module.exports = {
   hashPassword, verifyPassword,
   createSession, sessionUser, revokeSession, revokeSessionById, listSessions,
-  listUsers, setPassword, openForSetup, firstCode, login, setUserFunctions,
+  listUsers, userById, setPassword, openForSetup, firstCode, login, setUserFunctions, setUserJobs,
   requireLogin, setRequireLogin,
   // For the tests, which need to be able to put the lockout back.
   _resetFailures: () => failures.clear(),

@@ -3942,3 +3942,65 @@ details.vs-machine[open] > summary.vs-machine-name {
 .rq-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .rq-btns button { width: 100%; font-size: 1.1rem; }
 .mq-pre { margin-left: 6px; }
+
+/* ---- The cards (21 Dec 2026) ---------------------------------------------
+   John: up to four square cards on the first screen, by job. Two to a row,
+   square, the same white tile as the buttons beneath them so it reads as the
+   same app - the colour is in the icon, as it is on the tiles. */
+.hub-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+  /* Square is right on a phone; on an iPad or a desktop screen two squares
+     across the full width would each be bigger than the phone itself. */
+  max-width: 520px;
+}
+.hub-card {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(22,36,31,.06);
+  cursor: pointer; text-align: left;
+  transition: transform .08s ease;
+}
+.hub-card:active { transform: scale(.98); }
+.hub-ic {
+  width: 52px; height: 52px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+}
+.hub-ic svg { width: 28px; height: 28px; }
+.hub-txt { display: flex; flex-direction: column; gap: 3px; }
+.hub-txt strong { font-size: 1.15rem; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.hub-txt small { font-size: .85rem; color: var(--ink-soft); }
+.hub-service   .hub-ic { background: linear-gradient(140deg, #0f8f97, #086970); }
+.hub-accounts  .hub-ic { background: linear-gradient(140deg, #3a6fb0, #24508a); }
+.hub-purchaser .hub-ic { background: linear-gradient(140deg, #c47a1c, #94590f); }
+.hub-admin     .hub-ic { background: linear-gradient(140deg, #667a72, #47564f); }
+.hub-card .hub-count {
+  position: absolute; top: 12px; right: 12px;
+  min-width: 30px; height: 30px; display: grid; place-items: center;
+  padding: 0 9px; border-radius: 999px; background: #C0392B; color: #fff;
+  font-weight: 700; font-size: .9rem;
+}
+#hub-footer { margin-top: 18px; }
+
+/* A card's own screen: few buttons, so each gets the full width and says
+   what it is for. */
+#screen-card-purchaser .home-actions,
+#screen-card-accounts .home-actions,
+#screen-card-admin .home-actions { grid-template-columns: 1fr; }
+#screen-card-purchaser .home-btn,
+#screen-card-accounts .home-btn,
+#screen-card-admin .home-btn { flex-direction: row; align-items: center; gap: 14px; padding: 13px 15px; }
+#screen-card-purchaser .home-btn .home-txt small,
+#screen-card-accounts .home-btn .home-txt small,
+#screen-card-admin .home-btn .home-txt small { display: block; color: var(--ink-soft); font-size: .88rem; }
+.home-acc .home-ic { background: linear-gradient(140deg, #3a6fb0, #24508a); }
+/* Opens somewhere else - the old dashboards, for now. */
+.home-btn .home-ext { margin-left: auto; color: var(--ink-soft); font-size: 1.2rem; }
+.card-note { margin-top: 12px; }

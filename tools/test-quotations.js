@@ -18,12 +18,14 @@ function check(what, got, want) {
 }
 
 console.log("-- who sees it --");
-const named = ["john", "chiuyan", "carmen", "iris", "chansing", "keeseng", "shirley", "khoon"];
-check("the eight John named", named.map((id) => fn.canViewQuotations({ id })), named.map(() => true));
-check("Alvin is an admin and is not on it", fn.canViewQuotations({ id: "alvin", role: "admin" }), false);
-check("nor a technician", fn.canViewQuotations({ id: "ray", role: "tech" }), false);
+// A function on the Sales list since 21 Dec 2026: the eight John named in
+// October, and Alvin with them ("give Alvin Quotations").
+const named = ["john", "chiuyan", "carmen", "iris", "chansing", "keeseng", "shirley", "khoon", "alvin"];
+check("the eight John named, and Alvin", named.map((id) => fn.canViewQuotations({ id })), named.map(() => true));
+check("not a technician", fn.canViewQuotations({ id: "ray", role: "tech" }), false);
 check("nobody signed in", fn.canViewQuotations(null), false);
-check("not a home-screen job button", fn.IDS.includes("qt"), false);
+check("a home-screen button like the rest", fn.IDS.includes("qt"), true);
+check("and taken away like the rest", fn.canViewQuotations({ id: "carmen", functions: ["view"] }), false);
 
 console.log("\n-- the query, no search --");
 const all = ac.buildQuotationSearchSql({});

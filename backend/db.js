@@ -776,7 +776,7 @@ try {
     ["khoon", "Uncle Khoon", "admin", ""],
     ["shirley", "Shirley", "admin", ""],
     ["john", "John", "admin", ""],
-    ["alvin", "Alvin", "admin", ""],
+    ["alvin", "Alvin", "sales", ""],
   ];
   const before = db.prepare("SELECT COUNT(*) AS n FROM app_users").get().n;
   for (const [id, name, role, tech] of STAFF) seedUser.run(id, name, role, tech);
@@ -798,6 +798,41 @@ try {
     }
   } catch (e) {
     console.error("[db] app_users column migration failed:", e.message);
+  }
+
+  // JOBS (21 Dec 2026, John's table). A list per person - Manager, Admin,
+  // Accounts, Purchaser, Sales, Logistics, Technician - which decides the
+  // home screen's cards. The old single "role" stays, worked out from the
+  // jobs, because every route and notification already keys off it.
+  //
+  // ONCE, when the column arrives: everybody is put on John's table, and the
+  // button lists people had been given by hand are cleared. Every one of
+  // those lists on the live server was the table's own list plus or minus
+  // Purchase Orders and Shipments (which moved to the Purchaser card) and
+  // Bulk Order for the technicians (which John kept) - so clearing them is
+  // what the table asks for, not a loss. Alvin, Admin until now, becomes
+  // Logistics, so his workflow role becomes "sales".
+  try {
+    const cols = db.prepare("PRAGMA table_info(app_users)").all().map((c) => c.name);
+    if (!cols.includes("jobs")) {
+      db.exec("ALTER TABLE app_users ADD COLUMN jobs TEXT");
+      const FN = require(path.join(__dirname, "..", "frontend", "app-functions.js"));
+      const people = db.prepare("SELECT id, role, functions FROM app_users").all();
+      const set = db.prepare("UPDATE app_users SET jobs = ?, role = ?, functions = NULL WHERE id = ?");
+      let subs = null;
+      try { subs = db.prepare("UPDATE push_subscriptions SET role = ? WHERE user_id = ?"); } catch (_) {}
+      const cleared = [];
+      for (const u of people) {
+        const jobs = FN.SEED_JOBS[u.id] || FN.jobsOf({ id: u.id, role: u.role });
+        const role = FN.roleForJobs(jobs) || u.role;
+        if (u.functions) cleared.push(u.id);
+        set.run(JSON.stringify(jobs), role, u.id);
+        if (subs) subs.run(role, u.id);
+      }
+      console.log(`[db] migrated: jobs set for ${people.length} people; own button lists cleared for: ${cleared.join(", ") || "nobody"}`);
+    }
+  } catch (e) {
+    console.error("[db] jobs migration failed:", e.message);
   }
 
   // Off until somebody turns it on. See backend/require-login.js.

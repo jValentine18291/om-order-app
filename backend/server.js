@@ -157,8 +157,11 @@ function needRole(req, res, roles) {
 //
 // Signing in works whether or not it is required, so an admin can always reach
 // these - they just have to be signed in, which is the point.
+// "An admin" is the Admin JOB since 21 Dec 2026, not the workflow role: a
+// Manager is "admin" to the workflow but, by John's table, does not get
+// People & devices.
 function needAdmin(req, res) {
-  if (req.user && req.user.role === "admin") return true;
+  if (req.user && require("../frontend/app-functions.js").isAdmin(req.user)) return true;
   res.status(req.user ? 403 : 401).json({
     error: req.user
       ? "Only an admin can do this."
@@ -186,7 +189,8 @@ app.get("/api/auth/users", (_req, res) => {
                      // It gives away no more than the role beside it already
                      // does - the job's list is in a file the browser loads
                      // anyway - and it is the person's own phone asking.
-                     functions: u.effective_functions })),
+                     functions: u.effective_functions,
+                     jobs: u.effective_jobs })),
     require_login: auth.requireLogin(),
   });
 });
@@ -235,6 +239,7 @@ app.get("/api/auth/me", (req, res) => {
       // Worked out on the server, so a browser cannot decide for itself which
       // buttons it is entitled to.
       functions: req.user.effective_functions,
+      jobs: req.user.effective_jobs,
     } : null,
     require_login: auth.requireLogin(),
   });
@@ -1687,7 +1692,7 @@ app.delete("/api/part-alternatives/:id", async (req, res) => {
 // pages. One quotation's items from /api/quotations/:docNo/items.
 const quotationsUnavailable = (res) => res.status(503).json({ error: "AutoCount is not connected." });
 app.get("/api/quotations", async (req, res) => {
-  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are open to John, Chiu Yan, Carmen, Iris, Chan Sing, Kee Seng, Shirley and Uncle Khoon.")) return;
+  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are not on your home screen. Ask John.")) return;
   if ((process.env.ITEMS_SOURCE || "sqlite").toLowerCase() !== "autocount") return quotationsUnavailable(res);
   try {
     const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || "")) ? String(req.query.since) : null;
@@ -1704,7 +1709,7 @@ app.get("/api/quotations", async (req, res) => {
 });
 // The Item box's suggestions: parts that have been on a quotation.
 app.get("/api/quotation-items", async (req, res) => {
-  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are open to John, Chiu Yan, Carmen, Iris, Chan Sing, Kee Seng, Shirley and Uncle Khoon.")) return;
+  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are not on your home screen. Ask John.")) return;
   if ((process.env.ITEMS_SOURCE || "sqlite").toLowerCase() !== "autocount") return quotationsUnavailable(res);
   try {
     res.json({ results: await require("./data/autocountRepo").quotedItems(String(req.query.q || "").slice(0, 100)) });
@@ -1714,7 +1719,7 @@ app.get("/api/quotation-items", async (req, res) => {
   }
 });
 app.get("/api/quotations/:docNo/items", async (req, res) => {
-  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are open to John, Chiu Yan, Carmen, Iris, Chan Sing, Kee Seng, Shirley and Uncle Khoon.")) return;
+  if (!needKeyholder(req, res, "canViewQuotations", "Quotations are not on your home screen. Ask John.")) return;
   if ((process.env.ITEMS_SOURCE || "sqlite").toLowerCase() !== "autocount") return quotationsUnavailable(res);
   try {
     res.json({ items: await require("./data/autocountRepo").quotationItems(req.params.docNo) });
@@ -1843,6 +1848,19 @@ app.post("/api/admin/users/:id/functions", (req, res) => {
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error("[POST /api/admin/users/:id/functions]", err);
+    res.status(500).json({ error: "Could not save that." });
+  }
+});
+
+// Which jobs one person has - and so which cards, which usual buttons, and
+// which notifications. Admin only, like the rest of this screen.
+app.post("/api/admin/users/:id/jobs", (req, res) => {
+  if (!needAdmin(req, res)) return;
+  try {
+    res.json(auth.setUserJobs(req.params.id, (req.body || {}).jobs));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error("[POST /api/admin/users/:id/jobs]", err);
     res.status(500).json({ error: "Could not save that." });
   }
 });
@@ -2936,7 +2954,8 @@ function needKeyholder(req, res, fn, refusal) {
   const FN = require("../frontend/app-functions.js");
   if (auth.requireLogin()) {
     if (FN[fn](req.user)) return true;
-  } else if (FN[fn]({ id: String((req.query || {}).user_id || (req.body || {}).user_id || "") })) {
+  } else if (FN[fn](auth.userById((req.query || {}).user_id || (req.body || {}).user_id)
+                    || { id: String((req.query || {}).user_id || (req.body || {}).user_id || "") })) {
     return true;
   }
   res.status(403).json({ error: refusal });
