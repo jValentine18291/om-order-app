@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- Stock Watch printed report (21 Dec 2026), carried across unchanged from
+     :8446 (om-purchaser-app public/report.html). Opened by stock-watch.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OM Stock Watch — Report</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm 12mm 16mm; }
+
+  :root {
+    --navy: #0f2a47;
+    --orange: #e8701a;
+    --ink: #16212e;
+    --muted: #5b6b7d;
+    --line: #c9d6e3;
+    --danger: #b02020;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: #6b7783;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+  }
+
+  /* Screen-only control bar */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--navy); color: #fff;
+    padding: 12px 18px;
+    display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  }
+  .toolbar p { margin: 0; font-size: 13px; color: #b6c8da; }
+  .toolbar-actions { display: flex; gap: 10px; }
+  .btn {
+    font: inherit; font-size: 14px; cursor: pointer;
+    padding: 9px 18px; border-radius: 7px; border: 1px solid transparent;
+  }
+  .btn-primary { background: var(--orange); color: #fff; font-weight: 600; }
+  .btn-ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
+
+  /* The sheet — sized as A4 so the screen preview matches the print */
+  .sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 22px auto;
+    padding: 16mm 14mm;
+    background: #fff;
+    box-shadow: 0 6px 26px rgba(0,0,0,.3);
+  }
+
+  /* Letterhead */
+  .letterhead {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 20px;
+    border-bottom: 2.5px solid var(--navy);
+    padding-bottom: 12px; margin-bottom: 4px;
+  }
+  .lh-left { display: flex; align-items: center; gap: 12px; }
+  .lh-mark {
+    background: var(--orange); color: #fff;
+    font-weight: 800; font-size: 17px; letter-spacing: .5px;
+    padding: 9px 12px; border-radius: 7px;
+  }
+  .lh-company { font-size: 15px; font-weight: 700; color: var(--navy); letter-spacing: .2px; }
+  .lh-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .lh-right { text-align: right; font-size: 11px; color: var(--muted); line-height: 1.7; }
+
+  h1 { font-size: 18px; color: var(--navy); margin: 16px 0 3px; letter-spacing: .2px; }
+  .subtitle { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+
+  /* Criteria box */
+  .criteria {
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--orange);
+    background: #f8fafc;
+    padding: 9px 12px;
+    font-size: 11px; color: #33475b; line-height: 1.65;
+    margin-bottom: 14px;
+  }
+  .criteria b { color: var(--navy); }
+
+  /* Headline figures */
+  .figures { display: flex; gap: 26px; margin-bottom: 14px; }
+  .figure-value { font-size: 21px; font-weight: 700; color: var(--navy); line-height: 1.1; }
+  .figure-value.alert { color: var(--danger); }
+  .figure-label { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  th {
+    text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .5px;
+    color: #fff; background: var(--navy);
+    padding: 7px 8px; white-space: nowrap;
+  }
+  td { padding: 5.5px 8px; border-bottom: 1px solid #e4ebf2; vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #f7fafc; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 10px; white-space: nowrap; }
+  .model { color: var(--muted); font-size: 9.5px; }
+  .rank { width: 26px; color: var(--muted); }
+  .out { color: var(--danger); font-weight: 700; }
+  .stale { color: var(--muted); font-style: italic; }
+  .suggest { font-weight: 700; color: var(--navy); }
+
+  .foot-note {
+    margin-top: 16px; padding-top: 9px;
+    border-top: 1px solid var(--line);
+    font-size: 9.5px; color: var(--muted); line-height: 1.6;
+  }
+
+  .status { padding: 40px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <p>Print preview — this is exactly what comes out on paper or as a PDF.</p>
+  <div class="toolbar-actions">
+    <button class="btn btn-ghost" id="back" type="button">Back</button>
+    <button class="btn btn-primary" id="print" type="button">Print / Save as PDF</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="status" id="status">Reading AutoCount…</div>
+</div>
+
+<script src="./stock-report.js"></script>
+</body>
+</html>

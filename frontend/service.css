@@ -4004,3 +4004,81 @@ details.vs-machine[open] > summary.vs-machine-name {
 /* Opens somewhere else - the old dashboards, for now. */
 .home-btn .home-ext { margin-left: auto; color: var(--ink-soft); font-size: 1.2rem; }
 .card-note { margin-top: 12px; }
+
+/* ---- Stock Watch (21 Dec 2026) ------------------------------------------
+   The :8446 dashboard as phone rows. Amber is the Purchaser card's colour;
+   red is out of stock, amber running low, blue on order - as on :8446. */
+.sw-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sw-refresh { font: inherit; font-size: .84rem; padding: 7px 12px; border-radius: 10px;
+  border: 1px solid var(--border-2); background: #fff; color: var(--ink-soft); }
+.sw-refresh:active { background: var(--surface-2); }
+.sw-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.sw-stats > div, .sw-figs > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 9px 10px; }
+.sw-stats strong, .sw-figs strong { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sw-stats span, .sw-figs span { display: block; font-size: .72rem; color: var(--ink-faint); margin-top: 1px; }
+.sw-stats .sw-stat-out strong { color: #A32D2D; }
+.sw-stats .sw-stat-low strong { color: #854F0B; }
+.sw-tabs { margin-bottom: 10px; }
+.sw-tabs button { font-size: .8rem; padding-left: 4px; padding-right: 4px; }
+.sw-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.sw-filters select { padding: 10px 28px 10px 11px; font-size: .84rem; background-position: right 7px center; background-size: 16px; }
+.sw-sub { margin-bottom: 8px; }
+.sw-sub button { font-size: .8rem; }
+.sw-find { margin-bottom: 6px; }
+.sw-explain { margin: 0 0 10px; }
+.sw-error { background: #FCEBEB; color: #791F1F; border: 1px solid #F7C1C1; border-radius: 10px;
+  padding: 10px 12px; font-size: .86rem; margin-bottom: 10px; }
+.sw-empty { text-align: center; color: var(--ink-faint); font-size: .9rem; padding: 22px 0; }
+.sw-row { position: relative; background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+.sw-row:active { background: var(--surface-2); }
+.sw-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sw-code { font-weight: 700; font-size: .92rem; overflow-wrap: anywhere; }
+.sw-desc { font-size: .88rem; color: var(--ink-soft); margin-top: 2px; overflow-wrap: anywhere; }
+.sw-model { font-size: .76rem; color: var(--ink-faint); margin-top: 1px; overflow-wrap: anywhere; }
+.sw-facts { font-size: .78rem; color: var(--ink-soft); margin-top: 6px; }
+.sw-order { font-size: .82rem; margin-top: 4px; }
+.sw-order strong { font-size: .95rem; }
+.sw-metric { font-weight: 700; font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw-rank { position: absolute; left: -2px; top: -7px; background: #FAEEDA; color: #633806; font-size: .68rem;
+  font-weight: 700; padding: 1px 7px; border-radius: 999px; }
+.sw-pill { display: inline-block; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.sw-out { background: #FCEBEB; color: #791F1F; }
+.sw-low { background: #FAEEDA; color: #633806; }
+.sw-ord { background: #E6F1FB; color: #0C447C; margin-left: 4px; }
+.sw-stale { color: var(--ink-faint); font-style: italic; }
+.sw-basis { font-size: .68rem; font-weight: 700; color: #633806; background: #FAEEDA; border-radius: 6px; padding: 1px 5px; }
+.sw-flags { margin-top: 4px; }
+.sw-flag { font-size: .68rem; color: var(--ink-soft); border: 1px solid var(--border-2); border-radius: 6px; padding: 1px 6px; margin-right: 4px; }
+.sw-more { margin: 4px 0 10px; }
+.sw-print { margin-top: 6px; }
+.sw-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.sw-figs-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sw-figs-3 strong { font-size: 1rem; }
+.sw-up { color: #1B7A42 !important; }
+.sw-down { color: #A32D2D !important; }
+.sw-h { font-size: .95rem; margin: 16px 0 6px; }
+.sw-trend { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding: 6px 2px 0;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 8px 6px; }
+.sw-tcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.sw-tbar { width: 100%; max-width: 34px; background: #BA7517; border-radius: 4px 4px 0 0; }
+.sw-partial .sw-tbar { background: repeating-linear-gradient(45deg, #EF9F27, #EF9F27 4px, #FAC775 4px, #FAC775 8px); }
+.sw-tamt { font-size: .62rem; color: var(--ink-soft); margin-bottom: 2px; }
+.sw-tlbl { font-size: .6rem; color: var(--ink-faint); margin-top: 3px; white-space: nowrap; }
+.sw-table { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 2px 12px; }
+.sw-brow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
+.sw-brow:last-child { border-bottom: 0; }
+.sw-bname small { display: block; font-size: .72rem; color: var(--ink-faint); }
+.sw-bval { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.sw-share { grid-column: 1 / -1; height: 5px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.sw-share span { display: block; height: 100%; background: #BA7517; }
+.sw-detail { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-2); font-size: .82rem; cursor: default; }
+.sw-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.sw-dl dt { color: var(--ink-faint); }
+.sw-dl dd { margin: 0; overflow-wrap: anywhere; }
+.sw-hist-h { font-size: .74rem; color: var(--ink-faint); margin: 10px 0 4px; }
+.sw-hist { display: flex; align-items: flex-end; gap: 1px; height: 70px; border-bottom: 1px solid var(--border-2); margin-bottom: 18px; }
+.sw-hist span { position: relative; flex: 1; min-width: 0; background: #EF9F27; border-radius: 2px 2px 0 0; }
+.sw-hist i { position: absolute; bottom: -16px; left: 0; font-size: .6rem; font-style: normal; color: var(--ink-faint); }
+#sw-card-sub .sw-pill { font-size: .68rem; margin-top: 2px; }
+.sw-hist span.sw-zero { background: var(--border-2); }

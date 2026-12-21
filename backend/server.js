@@ -1898,6 +1898,10 @@ const notifyText = require("./notifyText");
 // Where an order has got to, worked out rather than stored. See backend/poStatus.js.
 const poStatus = require("./poStatus");
 
+// Stock Watch: the purchaser's stock reports, read-only from AutoCount
+// (21 Dec 2026, moved in from :8446). See stockWatchRoutes.js.
+require("./stockWatchRoutes").register(app);
+
 app.get("/api/purchase-orders", async (req, res) => {
   try {
     const itemsSource = (process.env.ITEMS_SOURCE || "sqlite").toLowerCase();

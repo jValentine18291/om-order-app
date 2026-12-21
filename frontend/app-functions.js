@@ -34,8 +34,9 @@
   // to one or two of them. "requests" (Orders) is on both Service Slips and
   // Purchaser, because John's table gives it to Sales AND to the purchaser.
   // Purchase Orders and Shipments left Service Slips for the Purchaser card.
-  // "stock" and "accsales" open the old dashboards (8446 / 8447) until steps
-  // 2 and 3 move them into the app.
+  // "stock" is Stock Watch, in the app since 21 Dec 2026 (stock-watch.js).
+  // "accsales" opens the old Sales & Accounting dashboard (8447) until step 3
+  // moves it in.
   const FUNCTIONS = [
     { id: "new",      label: "New Service",     hint: "Register a customer's machines", cards: ["service"] },
     { id: "open",     label: "Open Service",    hint: "Scan parts onto a service slip", cards: ["service"] },

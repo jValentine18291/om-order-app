@@ -76,7 +76,7 @@ function formatDate(ts) {
 // ---- Screen navigation -----------------------------------------------------
 // "purchase" is the part-requests list (Orders); "po" and "po-detail" are the
 // supplier purchase orders. Different things, named apart on purpose.
-const SCREENS = ["role", "hub", "card-purchaser", "card-accounts", "card-admin", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs"];
+const SCREENS = ["role", "hub", "card-purchaser", "card-accounts", "card-admin", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs", "stock"];
 
 // ---- Who is using this phone ------------------------------------------------
 // Staff pick their name once per phone; the choice is remembered and decides
@@ -985,6 +985,8 @@ document.querySelectorAll("#hub-cards .hub-card").forEach((c) =>
 function showScreen(name) {
   SCREENS.forEach((s) => $("screen-" + s).classList.toggle("active", s === name));
   shownScreen = name;
+  // Stock Watch's out-of-stock and running-low counts, on its button.
+  if (name === "card-purchaser" && typeof swCardCounts === "function") swCardCounts();
   const card = Object.keys(CARD_SCREEN).find((k) => CARD_SCREEN[k] === name);
   if (card) currentCard = card;
   // Home link visible everywhere except the screen this person starts on and
@@ -10964,9 +10966,10 @@ document.querySelectorAll(".home-btn").forEach((b) =>
     else if (go === "people") { showScreen("people"); renderPeople(); }
     else if (go === "jobs") { showScreen("jobs"); renderJobsAdmin(); }
     else if (go === "logs") { downloadLogs(b); }
-    // The two old dashboards, until steps 2 and 3 bring them into the app.
-    // Same server, same certificate, their own ports.
-    else if (go === "stock") { window.open(`https://${location.hostname}:8446/`, "_blank", "noopener"); }
+    // Stock Watch lives in the app now (21 Dec 2026) - stock-watch.js.
+    else if (go === "stock") { enterStockWatch(); }
+    // The old Sales & Accounting dashboard, until step 3 brings it in.
+    // Same server, same certificate, its own port.
     else if (go === "accsales") { window.open(`https://${location.hostname}:8447/`, "_blank", "noopener"); }
   })
 );

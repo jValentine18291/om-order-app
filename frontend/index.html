@@ -214,11 +214,79 @@
           <span class="home-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           </span>
-          <span class="home-txt"><strong>Stock Watch</strong><small>Low stock, top 100 sold, discontinue list, item search</small></span>
-          <span class="home-ext" aria-hidden="true">&#8599;</span>
+          <span class="home-txt"><strong>Stock Watch</strong><small id="sw-card-sub">Low stock, top 100 sold, discontinue list, item search</small></span>
         </button>
       </div>
-      <p class="nsm-hint card-note">Stock Watch opens the purchasing dashboard as it is today. It moves into this app next.</p>
+    </section>
+
+    <!-- ============ SCREEN: STOCK WATCH ============ -->
+    <!-- John, 21 Dec 2026: the purchasing dashboard that ran on its own at
+         :8446, brought into the Purchaser card. Same five reports, read-only,
+         straight from AutoCount. See stock-watch.js. -->
+    <section id="screen-stock" class="screen">
+      <div class="section-head page-head sw-head">
+        <h2 class="page-title">Stock Watch</h2>
+        <button type="button" class="sw-refresh" id="sw-refresh">Refresh</button>
+      </div>
+      <div class="sw-stats">
+        <div><strong id="sw-stat-tracked">&mdash;</strong><span>parts tracked</span></div>
+        <div class="sw-stat-out"><strong id="sw-stat-out">&mdash;</strong><span>out of stock</span></div>
+        <div class="sw-stat-low"><strong id="sw-stat-low">&mdash;</strong><span>running low</span></div>
+      </div>
+      <div class="toggle sw-tabs" id="sw-tabs">
+        <button type="button" data-swtab="low" class="on">Low</button>
+        <button type="button" data-swtab="top">Top 100</button>
+        <button type="button" data-swtab="dead">Dormant</button>
+        <button type="button" data-swtab="overview">Overview</button>
+        <button type="button" data-swtab="search">Search</button>
+      </div>
+      <div class="sw-filters">
+        <select id="sw-scope" data-for="low top dead overview" aria-label="Show">
+          <option value="parts" selected>Spare parts only</option>
+          <option value="all">All stock items</option>
+          <option value="merch">Non-parts merchandise</option>
+          <option value="machines">Machine units</option>
+        </select>
+        <select id="sw-brand" data-for="low top dead overview" aria-label="Brand">
+          <option value="">All brands</option>
+        </select>
+        <select id="sw-cover" data-for="low" aria-label="Flag below">
+          <option value="1">Cover under 1 mth</option>
+          <option value="2" selected>Cover under 2 mth</option>
+          <option value="3">Cover under 3 mth</option>
+          <option value="6">Cover under 6 mth</option>
+        </select>
+        <select id="sw-months" data-for="top" aria-label="Period">
+          <option value="3">Last 3 months</option>
+          <option value="6">Last 6 months</option>
+          <option value="12" selected>Last 12 months</option>
+        </select>
+        <select id="sw-quiet" data-for="dead" aria-label="No sale in">
+          <option value="12" selected>No sale in 12 months</option>
+          <option value="18">No sale in 18 months</option>
+          <option value="24">No sale in 24 months</option>
+          <option value="36">No sale in 36 months</option>
+          <option value="never">Never sold at all</option>
+        </select>
+      </div>
+      <div class="toggle sw-sub" id="sw-net" data-for="low">
+        <button type="button" data-net="on" class="on">Deduct on order</button>
+        <button type="button" data-net="off">Ignore on order</button>
+      </div>
+      <div class="toggle sw-sub" id="sw-rank" data-for="top">
+        <button type="button" data-rank="qty" class="on">By quantity</button>
+        <button type="button" data-rank="value">By value</button>
+      </div>
+      <div class="field sw-find" data-for="low top dead">
+        <input type="search" id="sw-filter" autocomplete="off" placeholder="Filter part number, description or model…" />
+      </div>
+      <div class="field sw-find" data-for="search">
+        <input type="search" id="sw-search" autocomplete="off" enterkeyhint="search" placeholder="Part number or description, then Search" />
+      </div>
+      <p class="nsm-hint sw-explain" id="sw-explain"></p>
+      <div class="sw-error" id="sw-error" style="display:none"></div>
+      <div id="sw-list"></div>
+      <button type="button" class="btn-secondary sw-print" id="sw-print" data-for="low top dead">Print report</button>
     </section>
 
     <!-- ============ SCREEN: ACCOUNTS CARD ============ -->
@@ -2076,5 +2144,7 @@
        to drift; the topbar switch is the caller. -->
   <script src="./i18n.js"></script>
   <script src="./app.js"></script>
+  <!-- After app.js: uses its api(), $ and escapeHtml. -->
+  <script src="./stock-watch.js"></script>
 </body>
 </html>
