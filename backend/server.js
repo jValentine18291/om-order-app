@@ -1902,6 +1902,9 @@ const poStatus = require("./poStatus");
 // (21 Dec 2026, moved in from :8446). See stockWatchRoutes.js.
 require("./stockWatchRoutes").register(app);
 
+// Sales quotations built on the Sales card (21 Dec 2026). See salesQuotes.js.
+require("./salesQuoteRoutes").register(app);
+
 app.get("/api/purchase-orders", async (req, res) => {
   try {
     const itemsSource = (process.env.ITEMS_SOURCE || "sqlite").toLowerCase();

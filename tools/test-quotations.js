@@ -19,9 +19,11 @@ function check(what, got, want) {
 
 console.log("-- who sees it --");
 // A function on the Sales list since 21 Dec 2026: the eight John named in
-// October, and Alvin with them ("give Alvin Quotations").
-const named = ["john", "chiuyan", "carmen", "iris", "chansing", "keeseng", "shirley", "khoon", "alvin"];
-check("the eight John named, and Alvin", named.map((id) => fn.canViewQuotations({ id })), named.map(() => true));
+// October. Alvin had them for a day; they moved to the Sales card on 21 Dec
+// 2026 and he does not have it ("Alvin loses the lookup", John).
+const named = ["john", "chiuyan", "carmen", "iris", "chansing", "keeseng", "shirley", "khoon"];
+check("the eight John named", named.map((id) => fn.canViewQuotations({ id })), named.map(() => true));
+check("and not Alvin", fn.canViewQuotations({ id: "alvin" }), false);
 check("not a technician", fn.canViewQuotations({ id: "ray", role: "tech" }), false);
 check("nobody signed in", fn.canViewQuotations(null), false);
 check("a home-screen button like the rest", fn.IDS.includes("qt"), true);

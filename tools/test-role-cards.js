@@ -91,21 +91,22 @@ check("and his phone is told as sales, not admin",
 check("the hand-made lists are gone, so the table applies", [of("ray").functions, of("alvin").functions], [null, null]);
 check("Ray keeps Bulk Order and loses Purchase Orders and Shipments", of("ray").effective_functions,
   ["open", "view", "find", "ipl", "bulk"]);
-check("Alvin has Quotations", of("alvin").effective_functions.includes("qt"), true);
+// The lookup moved to the Sales card, which Alvin does not get (21 Dec 2026).
+check("Alvin has no Quotations and no Sales card", [of("alvin").effective_functions.includes("qt"), of("alvin").effective_functions.includes("qtnew")], [false, false]);
 const again = execFileSync(process.execPath, ["-e", `require(${JSON.stringify(path.join(root, "backend", "db"))})`],
   { env: { ...process.env, OM_DB_PATH: target }, encoding: "utf8" });
 check("and it happens once: a second start leaves things alone", /jobs set/.test(again), false);
 
 console.log("\n-- 4. the cards, person by person --");
 const TABLE = {
-  keeseng:  [["manager", "admin"],    "admin",     ["service", "accounts", "purchaser", "admin"]],
-  khoon:    [["manager"],             "admin",     ["service", "accounts", "purchaser"]],
-  chansing: [["manager", "admin"],    "admin",     ["service", "accounts", "purchaser", "admin"]],
-  shirley:  [["manager", "accounts"], "admin",     ["service", "accounts", "purchaser"]],
-  iris:     [["purchaser"],           "purchaser", ["service", "purchaser"]],
-  john:     [["admin"],               "admin",     ["service", "accounts", "purchaser", "admin"]],
-  carmen:   [["sales"],               "sales",     ["service"]],
-  chiuyan:  [["sales"],               "sales",     ["service"]],
+  keeseng:  [["manager", "admin"],    "admin",     ["service", "sales", "accounts", "purchaser", "admin"]],
+  khoon:    [["manager"],             "admin",     ["service", "sales", "accounts", "purchaser"]],
+  chansing: [["manager", "admin"],    "admin",     ["service", "sales", "accounts", "purchaser", "admin"]],
+  shirley:  [["manager", "accounts"], "admin",     ["service", "sales", "accounts", "purchaser"]],
+  iris:     [["purchaser"],           "purchaser", ["service", "sales", "purchaser"]],
+  john:     [["admin"],               "admin",     ["service", "sales", "accounts", "purchaser", "admin"]],
+  carmen:   [["sales"],               "sales",     ["service", "sales"]],
+  chiuyan:  [["sales"],               "sales",     ["service", "sales"]],
   alvin:    [["logistics"],           "sales",     ["service"]],
   wenjian:  [["tech"],                "tech",      ["service"]],
   ray:      [["tech"],                "tech",      ["service"]],
@@ -118,8 +119,8 @@ check("Sales and Purchaser have no Purchase Orders or Shipments on Service Slips
   ["po", "ship"].some((f) => of("carmen").effective_functions.includes(f)), false);
 check("the purchaser has them, on her Purchaser card",
   ["po", "ship", "stock"].every((f) => of("iris").effective_functions.includes(f)), true);
-check("Accounts on its own: Service Slips and Accounts",
-  FN.cardsFor({ id: "x", jobs: ["accounts"] }), ["service", "accounts"]);
+check("Accounts on its own: Service Slips, Sales and Accounts",
+  FN.cardsFor({ id: "x", jobs: ["accounts"] }), ["service", "sales", "accounts"]);
 check("Orders alone does not make a Purchaser card",
   FN.cardsFor({ id: "x", jobs: ["sales"], functions: ["requests"] }), ["service"]);
 check("a technician given Shipments gets the card it is on",
@@ -127,7 +128,7 @@ check("a technician given Shipments gets the card it is on",
 
 console.log("\n-- 2. changing somebody's jobs --");
 let r = auth.setUserJobs("carmen", ["sales", "accounts"]);
-check("Carmen given Accounts gets the Accounts card", r.cards, ["service", "accounts"]);
+check("Carmen given Accounts gets the Accounts card", r.cards, ["service", "sales", "accounts"]);
 check("and stays sales to the workflow", r.role, "sales");
 r = auth.setUserJobs("alvin", ["purchaser"]);
 check("a change of job moves his phone's notifications too",
@@ -144,7 +145,7 @@ db.prepare("UPDATE app_users SET active = 0 WHERE id = 'chansing'").run();
 auth.setUserJobs("chansing", ["manager", "admin"]);
 throws("and somebody who has left does not count as the other one", () => auth.setUserJobs("john", ["manager"]), 409);
 db.prepare("UPDATE app_users SET active = 1 WHERE id = 'chansing'").run();
-check("with an Admin still here, John could be changed", auth.setUserJobs("john", ["manager", "admin"]).cards.length, 4);
+check("with an Admin still here, John could be changed", auth.setUserJobs("john", ["manager", "admin"]).cards.length, 5);
 
 console.log("\n-- 3. People & devices is the Admin job's, on the server --");
 check("Uncle Khoon, a Manager, is not an admin", FN.isAdmin(of("khoon")), false);
@@ -160,7 +161,7 @@ console.log("\n-- the screens --");
 const html = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
 check("four cards, in John's order",
   [...html.matchAll(/class="hub-card[^"]*" data-card="([a-z]+)"/g)].map((m) => m[1]),
-  ["service", "accounts", "purchaser", "admin"]);
+  ["service", "sales", "accounts", "purchaser", "admin"]);
 const app = fs.readFileSync(path.join(root, "frontend", "app.js"), "utf8");
 check("one card means straight into Service Slips",
   /return myCards\(\)\.length > 1 \? "hub" : "home";/.test(app), true);

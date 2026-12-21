@@ -46,7 +46,11 @@
     { id: "ipl",      label: "IPL",             hint: "Parts diagrams", cards: ["service"] },
     { id: "quote",    label: "Need to Quote",   hint: "What is waiting to be priced", cards: ["service"] },
     { id: "bulk",     label: "Bulk Order",      hint: "Order several parts at once", cards: ["service"] },
-    { id: "qt",       label: "Quotations",      hint: "What we have quoted, from AutoCount", cards: ["service"] },
+    // The Sales card (John, 21 Dec 2026): building a quotation in the new
+    // design, and looking up the ones already in AutoCount - which moved here
+    // from Service Slips.
+    { id: "qtnew",    label: "New Quotation",   hint: "Units and parts, with a note under each", cards: ["sales"] },
+    { id: "qt",       label: "Quotations",      hint: "What we have quoted, from AutoCount", cards: ["sales"] },
     { id: "requests", label: "Orders",          hint: "Part requests from the workshop", cards: ["service", "purchaser"] },
     { id: "po",       label: "Purchase Orders", hint: "What is on order and when it lands", cards: ["purchaser"] },
     { id: "ship",     label: "Shipments",       hint: "Incoming shipments", cards: ["purchaser"] },
@@ -61,6 +65,7 @@
   // tools (Common jobs, Download logs).
   const CARDS = [
     { id: "service",   label: "Service Slips", hint: "Slips, parts and quotes" },
+    { id: "sales",     label: "Sales",         hint: "Quotations" },
     { id: "accounts",  label: "Accounts",      hint: "Sales reports" },
     { id: "purchaser", label: "Purchaser",     hint: "Orders, shipments, stock" },
     { id: "admin",     label: "Admin",         hint: "People and devices" },
@@ -83,10 +88,15 @@
   // technicians keep Bulk Order, and Logistics (Alvin) gets the Sales list,
   // Quotations included. Manager is "all except Admin functions" - and the
   // Admin functions are not on this list at all, so all of it is right.
-  const SALES = ["new", "open", "close", "view", "find", "ipl", "quote", "bulk", "qt", "requests"];
+  //
+  // The Sales card (21 Dec 2026): New Quotation joins the Sales list, so it
+  // goes to Sales, Purchaser, Accounts, Managers and Admin - John's list.
+  // Logistics keeps the Sales list WITHOUT the Sales card: Alvin loses the
+  // quotation lookup ("Alvin loses the lookup", John).
+  const SALES = ["new", "open", "close", "view", "find", "ipl", "quote", "bulk", "qtnew", "qt", "requests"];
   const JOB_FUNCTIONS = {
     sales:     SALES,
-    logistics: SALES,
+    logistics: SALES.filter((id) => id !== "qt" && id !== "qtnew"),
     tech:      ["open", "view", "find", "ipl", "bulk"],
     purchaser: SALES.concat(["po", "ship", "stock"]),
     accounts:  SALES.concat(["accsales"]),
@@ -180,8 +190,8 @@
   // who-did-what included. John alone, his call on 2 Oct 2026.
   function canDownloadLogs(user) { return isKeyholder(user); }
   // QUOTATIONS. By person from 23 Oct 2026; a function like any other since
-  // 21 Dec 2026, on the Sales list - which is every job but Technician, and
-  // Alvin with it (John: "give Alvin Quotations").
+  // 21 Dec 2026, on the Sales card - every job but Technician and Logistics
+  // (Alvin had it for a day, until the lookup moved to the Sales card).
   function canViewQuotations(user) {
     return !!user && functionsFor(user).includes("qt");
   }
@@ -253,6 +263,7 @@
     const fns = functionsFor(user);
     const out = [];
     if (fns.some((id) => fnCards(id).includes("service"))) out.push("service");
+    if (fns.some((id) => fnCards(id).includes("sales"))) out.push("sales");
     if (fns.includes("accsales")) out.push("accounts");
     if (fns.some((id) => ["po", "ship", "stock"].includes(id))) out.push("purchaser");
     if (isAdmin(user) || canEditCommonJobs(user) || canDownloadLogs(user)) out.push("admin");

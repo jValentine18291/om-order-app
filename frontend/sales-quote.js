@@ -1,0 +1,470 @@
+// THE QUOTATION BUILDER, on the Sales card (John, 21 Dec 2026).
+//
+// "We can add units/parts and add notes to each unit/part" - and print the
+// quotation in the new design. A quotation is groups of items: packages on
+// the Packages template, machines or sets on Individual. Every item has a
+// note box: each line of it prints under the item, the way OM's AutoCount
+// quotations already carry "(Ex-stock available)" and "- Refer to warranty 1".
+//
+// STAGE 1: saved in the app only (salesQuotes.js); nothing goes to AutoCount.
+// Prices, numbering and totals come from quote-calc.js, shared with the
+// server and the printed quotation.
+//
+// Loaded after app.js: uses its api(), $, escapeHtml, escapeAttr, toast,
+// showScreen, userName and confirmAction.
+(function () {
+  "use strict";
+  const C = window.QuoteCalc;
+  const esc = (v) => escapeHtml(v == null ? "" : String(v));
+  const at = (v) => escapeAttr(v == null ? "" : String(v));
+  const money = (n) => (Number(n) || 0).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const sq = {
+    id: null, doc: null, status: "DRAFT", qtDocNo: "",
+    timer: null, saving: false, again: false,
+    adding: -1,          // the group whose "add a unit or part" box is open
+    open: {},            // "gi.ii" -> the item's extra fields are showing
+    hints: {},           // code -> what it was last quoted at
+    std: null,           // the standard terms, from the server
+  };
+
+  const groupWord = () => (sq.doc.template === "packages" ? "Package" : "Item");
+  const hdrs = () => ({ "Content-Type": "application/json", "X-OM-User": userName() });
+
+  // ---- The list on the Sales card -----------------------------------------
+
+  window.sqRenderList = async function () {
+    const box = $("sq-list");
+    if (!box) return;
+    try {
+      const { quotes } = await api("/api/sales-quotes");
+      if (!quotes.length) {
+        box.innerHTML = `<p class="nsm-hint">None yet. "New Quotation" starts one; it is saved as you go.</p>`;
+        return;
+      }
+      box.innerHTML = quotes.map((q) => `
+        <button type="button" class="sq-li" data-sq="${q.id}">
+          <span class="sq-li-top"><strong>${esc(q.customer || "No customer yet")}</strong>
+            <span class="sq-pill ${q.status === "DRAFT" ? "sq-draft" : "sq-ac"}">${q.status === "DRAFT" ? "Draft" : esc(q.qt_doc_no)}</span></span>
+          <span class="sq-li-sub">${q.template === "packages" ? "Packages" : "Individual"} · S$ ${money(q.total)}${q.template === "packages" ? " (dearest package)" : ""}</span>
+          <span class="sq-li-sub">${esc(q.updated_by || q.created_by || "")} · ${esc(String(q.updated_at || "").slice(0, 16))}</span>
+        </button>`).join("");
+    } catch (e) {
+      box.innerHTML = `<p class="nsm-hint">${esc(e.message)}</p>`;
+    }
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("#sq-list .sq-li");
+    if (b) sqOpen(Number(b.dataset.sq));
+  });
+
+  async function standard() {
+    if (!sq.std) sq.std = await api("/api/sales-quotes/standard");
+    return sq.std;
+  }
+
+  // ---- Starting and opening -----------------------------------------------
+
+  window.sqNew = async function () {
+    try {
+      await standard();
+      const q = await api("/api/sales-quotes", {
+        method: "POST", headers: hdrs(),
+        body: JSON.stringify({ doc: { template: "individual", groups: [{ title: "", items: [] }] } }),
+      });
+      load(q);
+      sq.adding = 0;
+      showScreen("sq");
+      render();
+      setTimeout(() => { const c = $("sq-cust-q"); if (c) c.focus(); }, 50);
+    } catch (e) { toast(e.message, "err"); }
+  };
+
+  async function sqOpen(id) {
+    try {
+      await standard();
+      load(await api(`/api/sales-quotes/${id}`));
+      sq.adding = -1;
+      showScreen("sq");
+      render();
+    } catch (e) { toast(e.message, "err"); }
+  }
+  window.sqOpen = sqOpen;
+
+  function load(q) {
+    sq.id = q.id; sq.doc = q.doc; sq.status = q.status; sq.qtDocNo = q.qt_doc_no || "";
+    sq.open = {};
+    if (!sq.doc.groups.length) sq.doc.groups.push({ title: "", items: [] });
+  }
+
+  // ---- Saving, as it is typed ----------------------------------------------
+
+  function changed() {
+    $("sq-saved").textContent = "Not saved yet…";
+    clearTimeout(sq.timer);
+    sq.timer = setTimeout(save, 700);
+    totals();
+  }
+  async function save() {
+    if (sq.saving) { sq.again = true; return; }
+    sq.saving = true;
+    try {
+      await api(`/api/sales-quotes/${sq.id}`, { method: "PUT", headers: hdrs(), body: JSON.stringify({ doc: sq.doc }) });
+      $("sq-saved").textContent = "Saved";
+    } catch (e) {
+      $("sq-saved").textContent = "Not saved: " + e.message;
+    } finally {
+      sq.saving = false;
+      if (sq.again) { sq.again = false; save(); }
+    }
+  }
+  async function saveNow() {
+    clearTimeout(sq.timer);
+    await save();
+  }
+
+  // ---- Drawing -------------------------------------------------------------
+
+  function render() {
+    const d = sq.doc;
+    $("sq-title").textContent = d.customer.name ? `Quotation · ${d.customer.name}` : "New quotation";
+    $("sq-saved").textContent = "Saved";
+    const nums = C.numbering(d);
+    $("sq-body").innerHTML = `
+      ${customerHtml()}
+      <div class="toggle sq-tpl" id="sq-tpl">
+        <button type="button" data-tpl="individual" class="${d.template === "individual" ? "on" : ""}">Individual machines</button>
+        <button type="button" data-tpl="packages" class="${d.template === "packages" ? "on" : ""}">Packages</button>
+      </div>
+      <p class="nsm-hint sq-tpl-hint">${d.template === "packages"
+        ? "Each package is priced on its own, with its saving - the customer picks one. No grand total."
+        : "Each item is one machine or set (the machine, then its battery and charger). They add up to one total."}</p>
+      ${d.groups.map((g, gi) => groupHtml(g, gi, nums[gi])).join("")}
+      <button type="button" class="btn-secondary sq-addgroup" data-act="add-group">+ Add another ${groupWord().toLowerCase()}</button>
+      <div class="sq-sec"><h3>Totals</h3><div id="sq-totals"></div></div>
+      ${termsHtml()}
+      <div class="sq-actions">
+        <button type="button" class="btn-primary" data-act="print">Preview and print</button>
+        <button type="button" class="btn-secondary sq-del" data-act="delete">Delete this draft</button>
+      </div>
+      <p class="nsm-hint">Saved in the app as you type. Nothing is sent to AutoCount yet - that is the next stage.</p>`;
+    totals();
+    fillHints();
+  }
+
+  function customerHtml() {
+    const c = sq.doc.customer;
+    if (!c.name) {
+      return `<div class="sq-sec"><h3>Customer</h3>
+        <div class="field"><input id="sq-cust-q" type="text" autocomplete="off" placeholder="Search AutoCount customers…" /></div>
+        <div class="company-suggest" id="sq-cust-sug"></div></div>`;
+    }
+    return `<div class="sq-sec"><h3>Customer <button type="button" class="sq-link" data-act="cust-change">Change</button></h3>
+      <div class="sq-cust"><strong>${esc(c.name)}</strong>${c.code ? ` <span class="sq-code">${esc(c.code)}</span>` : ""}
+        ${c.addr.length ? `<div class="sq-addr">${c.addr.map(esc).join("<br>")}</div>` : ""}</div>
+      <div class="sq-grid3">
+        <div class="field"><label>Attn</label><input data-c="attn" value="${at(c.attn)}" /></div>
+        <div class="field"><label>Tel</label><input data-c="tel" value="${at(c.tel)}" inputmode="tel" /></div>
+        <div class="field"><label>Email</label><input data-c="email" value="${at(c.email)}" inputmode="email" /></div>
+      </div></div>`;
+  }
+
+  function groupHtml(g, gi, nums) {
+    const t = C.groupTotals(g);
+    const word = groupWord();
+    return `<div class="sq-group" data-gi="${gi}">
+      <div class="sq-ghead"><span class="sq-gno">${word.toUpperCase()} ${gi + 1}</span>
+        <input class="sq-gtitle" data-g="title" value="${at(g.title)}" placeholder="${word === "Package" ? "e.g. 520iHE3 hedge trimmer set" : "e.g. 520iHE3 battery pole hedge trimmer set"}" />
+        ${sq.doc.groups.length > 1 ? `<button type="button" class="sq-x" data-act="del-group" aria-label="Remove ${word.toLowerCase()} ${gi + 1}">×</button>` : ""}</div>
+      ${g.items.map((it, ii) => itemHtml(it, gi, ii, nums[ii], g.items.length)).join("")}
+      ${sq.adding === gi ? pickerHtml(gi) : `<button type="button" class="sq-add" data-act="adding">+ Add unit or part</button>`}
+      <div class="sq-gfoot" id="sq-gfoot-${gi}">${groupFoot(t)}</div>
+    </div>`;
+  }
+
+  function groupFoot(t) {
+    const bits = [`${groupWord()} S$ <b>${money(t.sub)}</b>`, `GST S$ ${money(t.gst)}`, `<b>Total S$ ${money(t.total)}</b>`];
+    if (t.saving) bits.push(`<span class="sq-save">saves S$ ${money(t.saving)}</span>`);
+    if (t.optional) bits.push(`optional extra S$ ${money(t.optional)}`);
+    return bits.join(" · ");
+  }
+
+  function itemHtml(it, gi, ii, no, count) {
+    const key = `${gi}.${ii}`;
+    const more = !!sq.open[key];
+    const kindTag = it.kind === "free" ? `<span class="sq-pill sq-free">Complimentary</span>` : it.kind === "optional" ? `<span class="sq-pill sq-opt">Optional</span>` : "";
+    return `<div class="sq-item${it.kind !== "item" ? " sq-k-" + it.kind : ""}" data-gi="${gi}" data-ii="${ii}">
+      <div class="sq-itop">
+        <img class="sq-thumb" src="/api/item-image/${encodeURIComponent(it.code)}" alt="" onerror="this.style.visibility='hidden'" />
+        <div class="sq-iid"><span class="sq-no">${esc(no)}</span> <strong>${esc(it.code)}</strong> ${kindTag}
+          <div class="sq-hint" data-hint="${at(it.code)}"></div></div>
+        <div class="sq-imove">
+          <button type="button" data-act="up" ${ii === 0 ? "disabled" : ""} aria-label="Move up">↑</button>
+          <button type="button" data-act="down" ${ii === count - 1 ? "disabled" : ""} aria-label="Move down">↓</button>
+          <button type="button" data-act="del-item" aria-label="Remove">×</button>
+        </div>
+      </div>
+      <textarea class="sq-name" data-i="name" rows="2">${esc(it.name)}</textarea>
+      <div class="sq-grid3 sq-money">
+        <div class="field"><label>Qty${it.uom ? " (" + esc(it.uom) + ")" : ""}</label><input data-i="qty" type="number" inputmode="decimal" min="0" step="1" value="${at(it.qty)}" /></div>
+        <div class="field${it.kind !== "free" && !(Number(it.price) > 0) ? " sq-noprice" : ""}"><label>${it.kind !== "free" && !(Number(it.price) > 0) ? "No price yet" : "Unit price S$"}</label><input data-i="price" type="number" inputmode="decimal" min="0" step="0.01" value="${at(it.price || "")}" placeholder="0.00" /></div>
+        <div class="field"><label>Amount</label><div class="sq-amt" data-amt="${key}">${it.kind === "free" ? "FREE" : money(C.lineAmount(it))}</div></div>
+      </div>
+      <div class="field"><label>Notes - each line prints under the item</label>
+        <textarea data-i="notes" rows="2" placeholder="e.g. Max. runtime 40 mins&#10;Includes 1x BLi10 battery">${esc(it.notes)}</textarea></div>
+      <button type="button" class="sq-link" data-act="more">${more ? "Fewer details" : "List price, complimentary or optional, warranty, stock"}</button>
+      ${more ? `<div class="sq-more">
+        <div class="sq-grid3">
+          <div class="field"><label>List price S$ (shows the saving)</label><input data-i="list" type="number" inputmode="decimal" min="0" step="0.01" value="${at(it.list || "")}" placeholder="none" /></div>
+          <div class="field"><label>This item is</label><select data-i="kind">
+            <option value="item"${it.kind === "item" ? " selected" : ""}>In the price</option>
+            <option value="free"${it.kind === "free" ? " selected" : ""}>Complimentary (free)</option>
+            <option value="optional"${it.kind === "optional" ? " selected" : ""}>Optional add-on</option></select></div>
+          <div class="field"><label>Warranty</label><select data-i="warranty">
+            <option value="0"${it.warranty === 0 ? " selected" : ""}>Not shown</option>
+            <option value="1"${it.warranty === 1 ? " selected" : ""}>Warranty 1 (machine)</option>
+            <option value="2"${it.warranty === 2 ? " selected" : ""}>Warranty 2 (battery / charger)</option></select></div>
+        </div>
+        <div class="field"><label>Stock line - "auto" says In stock when AutoCount has some; blank says nothing</label>
+          <input data-i="stock" value="${at(it.stock)}" placeholder="e.g. In stock: 1 unit - subject to prior sales" /></div>
+      </div>` : ""}
+    </div>`;
+  }
+
+  function pickerHtml(gi) {
+    return `<div class="sq-pick">
+      <div class="field"><input id="sq-item-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Unit or part: code, description or model" /></div>
+      <div id="sq-item-res" class="sq-res"><p class="nsm-hint">Type at least 2 letters.</p></div>
+      <button type="button" class="sq-link" data-act="adding-done">Done adding</button>
+    </div>`;
+  }
+
+  function termsHtml() {
+    const t = sq.doc.terms, std = (sq.std && sq.std.warranty1) || {};
+    const w1 = t.w1 === std.six ? "six" : t.w1 === std.year ? "year" : "own";
+    return `<div class="sq-sec"><h3>Warranty and terms</h3>
+      <div class="field"><label>Warranty 1 (machines)</label>
+        <select data-t="w1pick"><option value="six"${w1 === "six" ? " selected" : ""}>Six months (standard)</option>
+          <option value="year"${w1 === "year" ? " selected" : ""}>One year</option>
+          <option value="own"${w1 === "own" ? " selected" : ""}>My own wording</option></select>
+        <textarea data-t="w1" rows="3">${esc(t.w1)}</textarea></div>
+      <div class="field"><label>Warranty 2 (lithium-ion batteries and chargers)</label>
+        <select data-t="w2on"><option value="auto"${t.w2on === "auto" ? " selected" : ""}>Print when a battery or charger is on it</option>
+          <option value="on"${t.w2on === "on" ? " selected" : ""}>Always print</option>
+          <option value="off"${t.w2on === "off" ? " selected" : ""}>Never print</option></select>
+        <textarea data-t="w2" rows="2">${esc(t.w2)}</textarea></div>
+      <div class="sq-grid3">
+        <div class="field"><label>Valid for (days)</label><input data-t="validDays" type="number" min="1" max="365" value="${at(t.validDays)}" /></div>
+        <div class="field"><label>Payment</label><input data-t="pay" value="${at(t.pay)}" /></div>
+        <div class="field"><label>Delivery</label><input data-t="delivery" value="${at(t.delivery)}" /></div>
+      </div>
+      <div class="field"><label>Lead time</label><input data-t="lead" value="${at(t.lead)}" /></div>
+    </div>`;
+  }
+
+  function totals() {
+    const box = $("sq-totals");
+    if (!box) return;
+    const t = C.quoteTotals(sq.doc);
+    sq.doc.groups.forEach((g, gi) => { const f = $("sq-gfoot-" + gi); if (f) f.innerHTML = groupFoot(t.groups[gi]); });
+    sq.doc.groups.forEach((g, gi) => g.items.forEach((it, ii) => {
+      const a = document.querySelector(`[data-amt="${gi}.${ii}"]`);
+      if (a) a.textContent = it.kind === "free" ? "FREE" : money(C.lineAmount(it));
+    }));
+    if (t.packages) {
+      box.innerHTML = sq.doc.groups.map((g, gi) => `<div class="sq-trow"><span>Package ${gi + 1}${g.title ? " · " + esc(g.title) : ""}</span><b>S$ ${money(t.groups[gi].total)}</b></div>`).join("") +
+        `<p class="nsm-hint">Each with GST. The customer picks one, so there is no grand total.</p>`;
+    } else {
+      box.innerHTML = `
+        <div class="sq-trow"><span>Subtotal</span><b>S$ ${money(t.sub)}</b></div>
+        <div class="sq-trow"><span>GST 9%</span><b>S$ ${money(t.gst)}</b></div>
+        <div class="sq-trow sq-grand"><span>Total</span><b>S$ ${money(t.total)}</b></div>
+        ${t.saving ? `<div class="sq-trow sq-save"><span>Saving off list price</span><b>S$ ${money(t.saving)}</b></div>` : ""}
+        ${t.freeWorth ? `<div class="sq-trow sq-save"><span>Complimentary items worth</span><b>S$ ${money(t.freeWorth)}</b></div>` : ""}
+        ${t.optional ? `<div class="sq-trow"><span>Optional add-ons (not in the total)</span><b>S$ ${money(t.optional)}</b></div>` : ""}`;
+    }
+  }
+
+  // "Last quoted S$ 195.00 on QT-2612-026 (21 Dec 26)" - asked once per item.
+  async function fillHints() {
+    for (const el of document.querySelectorAll("#sq-body .sq-hint")) {
+      const code = el.dataset.hint;
+      if (!(code in sq.hints)) {
+        sq.hints[code] = null;
+        try { sq.hints[code] = await api(`/api/sales-quotes/item/${encodeURIComponent(code)}`); } catch (_) {}
+      }
+      const h = sq.hints[code];
+      const parts = [];
+      if (h && h.balance > 0) parts.push(`${h.balance} in stock`);
+      else if (h) parts.push("none in stock");
+      if (h && h.last) parts.push(`last quoted S$ ${money(h.last.price)} on ${esc(h.last.doc_no)}`);
+      document.querySelectorAll(`#sq-body .sq-hint[data-hint="${CSS.escape(code)}"]`).forEach((x) => { x.innerHTML = parts.join(" · "); });
+    }
+  }
+
+  // ---- Typing --------------------------------------------------------------
+
+  const NUMERIC = ["qty", "price", "list", "warranty", "validDays"];
+  // Text boxes report as they are typed; dropdowns once, when one is picked.
+  function onEdit(e) {
+    const el = e.target;
+    if ((el.tagName === "SELECT") !== (e.type === "change")) return;
+    const d = sq.doc;
+    if (el.id === "sq-cust-q") return custSearch(el.value);
+    if (el.id === "sq-item-q") return itemSearch(el.value);
+    const val = NUMERIC.includes(el.dataset.i || el.dataset.t) ? (el.value === "" ? 0 : Number(el.value)) : el.value;
+    if (el.dataset.c) { d.customer[el.dataset.c] = val; return changed(); }
+    if (el.dataset.g) { d.groups[Number(el.closest(".sq-group").dataset.gi)].title = val; return changed(); }
+    if (el.dataset.i) {
+      const row = el.closest(".sq-item");
+      const it = d.groups[Number(row.dataset.gi)].items[Number(row.dataset.ii)];
+      it[el.dataset.i] = val;
+      if (el.dataset.i === "kind") { render(); }   // the tag and the amount change
+      if (el.dataset.i === "price") {
+        const f = el.closest(".field"), none = it.kind !== "free" && !(Number(val) > 0);
+        f.classList.toggle("sq-noprice", none);
+        f.querySelector("label").textContent = none ? "No price yet" : "Unit price S$";
+      }
+      return changed();
+    }
+    if (el.dataset.t) {
+      if (el.dataset.t === "w1pick") {
+        const std = sq.std.warranty1;
+        if (el.value !== "own") d.terms.w1 = std[el.value];
+        render();
+        return changed();
+      }
+      d.terms[el.dataset.t] = val;
+      if (el.dataset.t === "w1") {
+        const pick = document.querySelector('[data-t="w1pick"]');
+        if (pick) pick.value = val === sq.std.warranty1.six ? "six" : val === sq.std.warranty1.year ? "year" : "own";
+      }
+      return changed();
+    }
+  }
+  $("sq-body").addEventListener("input", onEdit);
+  $("sq-body").addEventListener("change", onEdit);
+
+  // ---- Buttons -------------------------------------------------------------
+
+  $("sq-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act], [data-tpl], [data-pick-item], [data-pick-cust]");
+    if (!b) return;
+    const d = sq.doc;
+    const grp = b.closest(".sq-group");
+    const gi = grp ? Number(grp.dataset.gi) : -1;
+    const row = b.closest(".sq-item");
+    const ii = row ? Number(row.dataset.ii) : -1;
+
+    if (b.dataset.tpl) { d.template = b.dataset.tpl; render(); return changed(); }
+    if (b.dataset.pickCust) return pickCustomer(b.dataset.pickCust, b.dataset.name);
+    if (b.dataset.pickItem) return addItem(gi, b.dataset.pickItem);
+
+    switch (b.dataset.act) {
+      case "cust-change": d.customer = { code: "", name: "", addr: [], attn: "", tel: "", email: "" }; render(); changed(); break;
+      case "adding": sq.adding = gi; render(); setTimeout(() => { const q = $("sq-item-q"); if (q) q.focus(); }, 30); break;
+      case "adding-done": sq.adding = -1; render(); break;
+      case "add-group": d.groups.push({ title: "", items: [] }); sq.adding = d.groups.length - 1; render(); changed(); break;
+      case "del-group": {
+        const g = d.groups[gi];
+        if (g.items.length && !(await confirmAction({ title: `Remove ${groupWord().toLowerCase()} ${gi + 1}?`, sub: `${g.items.length} item(s) in it go too.`, ok: "Remove" }))) return;
+        d.groups.splice(gi, 1); sq.adding = -1; sq.open = {}; render(); changed(); break;
+      }
+      case "del-item": d.groups[gi].items.splice(ii, 1); sq.open = {}; render(); changed(); break;
+      case "up": case "down": {
+        const items = d.groups[gi].items, j = b.dataset.act === "up" ? ii - 1 : ii + 1;
+        if (j < 0 || j >= items.length) return;
+        [items[ii], items[j]] = [items[j], items[ii]];
+        sq.open = {}; render(); changed(); break;
+      }
+      case "more": sq.open[`${gi}.${ii}`] = !sq.open[`${gi}.${ii}`]; render(); break;
+      case "print":
+        await saveNow();
+        window.open(`./quote-print.html?id=${sq.id}`, "_blank");
+        break;
+      case "delete":
+        if (!(await confirmAction({ title: "Delete this draft quotation?", sub: "It cannot be brought back.", ok: "Delete" }))) return;
+        try {
+          clearTimeout(sq.timer);
+          await api(`/api/sales-quotes/${sq.id}`, { method: "DELETE" });
+          toast("Draft deleted", "ok");
+          openCard("sales");
+        } catch (err) { toast(err.message, "err"); }
+        break;
+    }
+  });
+
+  // ---- The customer --------------------------------------------------------
+
+  let custSeq = 0;
+  async function custSearch(q) {
+    const my = ++custSeq;
+    const box = $("sq-cust-sug");
+    if (q.trim().length < 2) { box.innerHTML = ""; return; }
+    try {
+      const { results } = await api(`/api/sales-quotes/debtors?q=${encodeURIComponent(q.trim())}`);
+      if (my !== custSeq) return;
+      box.innerHTML = results.length
+        ? results.map((r) => `<button type="button" class="sq-sug" data-pick-cust="${at(r.acc_no)}" data-name="${at(r.company)}"><strong>${esc(r.company)}</strong> <span class="sq-code">${esc(r.acc_no)}</span></button>`).join("")
+        : `<p class="nsm-hint">No AutoCount customer matches.</p>`;
+    } catch (_) { /* suggestions only */ }
+  }
+  async function pickCustomer(acc, name) {
+    const d = sq.doc;
+    d.customer = { code: acc, name, addr: [], attn: "", tel: "", email: "" };
+    try {
+      const c = await api(`/api/sales-quotes/debtor/${encodeURIComponent(acc)}`);
+      d.customer = { code: acc, name: c.company || name, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "" };
+      // The customer's own term, which is what most quotations say.
+      if (c.term) d.terms.pay = c.term;
+    } catch (_) { /* the name alone will do */ }
+    render();
+    changed();
+  }
+
+  // ---- Adding a unit or part ----------------------------------------------
+
+  let itemSeq = 0, itemTimer = null;
+  function itemSearch(q) {
+    clearTimeout(itemTimer);
+    itemTimer = setTimeout(async () => {
+      const my = ++itemSeq;
+      const box = $("sq-item-res");
+      if (!box) return;
+      if (q.trim().length < 2) { box.innerHTML = `<p class="nsm-hint">Type at least 2 letters.</p>`; return; }
+      box.innerHTML = `<p class="nsm-hint">Searching AutoCount…</p>`;
+      try {
+        const { results } = await api(`/api/sales-quotes/items?q=${encodeURIComponent(q.trim())}`);
+        if (my !== itemSeq) return;
+        box.innerHTML = results.length ? results.map((r) => `
+          <button type="button" class="sq-sug" data-pick-item="${at(r.code)}">
+            <strong>${esc(r.code)}</strong>${r.active ? "" : ` <span class="sq-pill">inactive</span>`}
+            <span class="sq-sug-d">${esc(r.name)}${r.model ? " · " + esc(r.model) : ""}</span>
+            <span class="sq-sug-s">${r.balance > 0 ? r.balance + " in stock" : "none in stock"}</span>
+          </button>`).join("") : `<p class="nsm-hint">Nothing in AutoCount matches.</p>`;
+      } catch (e) {
+        if (my === itemSeq) box.innerHTML = `<p class="nsm-hint">${esc(e.message)}</p>`;
+      }
+    }, 250);
+  }
+
+  async function addItem(gi, code) {
+    let f = sq.hints[code];
+    try { if (!f) f = sq.hints[code] = await api(`/api/sales-quotes/item/${encodeURIComponent(code)}`); }
+    catch (e) { toast(e.message, "err"); return; }
+    // The price OM last quoted it at, else AutoCount's own - machine units
+    // have none in AutoCount. And the list price typed under it last time.
+    const price = (f.last && f.last.price) || f.price || 0;
+    sq.doc.groups[gi].items.push({
+      code: f.code, name: f.name, uom: f.uom, qty: 1, price,
+      list: (f.last && f.last.list) || 0, kind: "item",
+      warranty: C.warrantyFor(f.code, f.name), stock: "auto", notes: "",
+      bal: f.balance,
+    });
+    render();
+    changed();
+    toast(`${f.code} added`, "ok");
+    const nq = $("sq-item-q");
+    if (nq) nq.focus();
+  }
+})();

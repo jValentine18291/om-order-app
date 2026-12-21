@@ -4082,3 +4082,77 @@ details.vs-machine[open] > summary.vs-machine-name {
 .sw-hist i { position: absolute; bottom: -16px; left: 0; font-size: .6rem; font-style: normal; color: var(--ink-faint); }
 #sw-card-sub .sw-pill { font-size: .68rem; margin-top: 2px; }
 .sw-hist span.sw-zero { background: var(--border-2); }
+
+/* ---- The Sales card and the quotation builder (21 Dec 2026) -------------
+   Rose: the Sales card's own colour - teal, purple, amber, blue and slate
+   already mean Service Slips, the workshop, purchasing, accounts and admin. */
+.hub-sales .hub-ic, .home-quote .home-ic { background: linear-gradient(140deg, #b8456f, #8c2f52); }
+.sq-li { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font: inherit; color: var(--ink); cursor: pointer; }
+.sq-li:active { background: var(--surface-2); }
+.sq-li-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sq-li-sub { display: block; font-size: .78rem; color: var(--ink-faint); margin-top: 2px; }
+.sq-pill { display: inline-block; font-size: .68rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
+.sq-draft { background: #FBEAF0; color: #72243E; }
+.sq-ac { background: #E1F5EE; color: #085041; }
+.sq-free { background: #E7F5EC; color: #1B7A42; }
+.sq-opt { background: #FDF1E7; color: #A6520E; }
+.sq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sq-saved { font-size: .76rem; color: var(--ink-faint); white-space: nowrap; }
+.sq-sec { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.sq-sec h3 { font-size: .95rem; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
+.sq-cust strong { font-size: .98rem; }
+.sq-code { font-size: .74rem; color: var(--ink-faint); font-weight: 400; }
+.sq-addr { font-size: .82rem; color: var(--ink-soft); margin-top: 3px; }
+.sq-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 8px; margin-top: 8px; }
+.sq-grid3 .field { margin-bottom: 6px; }
+.sq-link { font: inherit; font-size: .8rem; color: var(--primary); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.sq-tpl { margin-bottom: 4px; }
+.sq-tpl-hint { margin: 0 0 12px; }
+.sq-group { border: 1px solid var(--border-2); border-radius: 14px; padding: 0 0 8px; margin-bottom: 12px; background: var(--surface-2); overflow: hidden; }
+.sq-ghead { display: flex; align-items: center; gap: 8px; background: #16294a; padding: 8px 10px; }
+.sq-gno { background: #e8731a; color: #fff; font-size: .68rem; font-weight: 800; letter-spacing: 1px; padding: 3px 8px; border-radius: 5px; white-space: nowrap; }
+.sq-gtitle { flex: 1; min-width: 0; font: inherit; font-size: .9rem; padding: 7px 9px; border-radius: 8px; border: 0; }
+.sq-x { font: inherit; font-size: 1.1rem; line-height: 1; width: 30px; height: 30px; border-radius: 8px; border: 0;
+  background: rgba(255,255,255,.15); color: #fff; cursor: pointer; }
+.sq-item { background: #fff; border-bottom: 1px solid var(--border); padding: 10px 10px 6px; }
+.sq-k-free { background: #f4faf5; }
+.sq-k-optional { background: #fffaf5; }
+.sq-itop { display: flex; gap: 8px; align-items: flex-start; }
+.sq-thumb { width: 54px; height: 36px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: #fff; flex: none; }
+.sq-iid { flex: 1; min-width: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.sq-no { color: #e8731a; font-weight: 800; }
+.sq-hint { font-size: .72rem; color: var(--ink-faint); margin-top: 2px; }
+.sq-imove { display: flex; gap: 4px; flex: none; }
+.sq-imove button { font: inherit; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border-2); background: #fff; color: var(--ink-soft); cursor: pointer; }
+.sq-imove button:disabled { opacity: .35; }
+.sq-name { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; font-size: .9rem; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 10px; resize: vertical; }
+.sq-item textarea[data-i="notes"] { width: 100%; box-sizing: border-box; font: inherit; font-size: .86rem; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 10px; resize: vertical; }
+.sq-item .field label { font-size: .72rem; }
+.sq-item .field input, .sq-item .field select { padding: 9px 10px; font-size: .9rem; }
+.sq-amt { padding: 10px 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sq-more { border-top: 1px dashed var(--border-2); margin-top: 4px; padding-top: 4px; }
+.sq-add { display: block; width: calc(100% - 20px); margin: 8px 10px 0; font: inherit; font-size: .9rem; padding: 10px;
+  border-radius: 10px; border: 1px dashed #8c2f52; background: #fff; color: #8c2f52; cursor: pointer; }
+.sq-pick { margin: 8px 10px 0; background: #fff; border: 1px solid #b8456f; border-radius: 12px; padding: 8px 10px; }
+.sq-res { max-height: 320px; overflow-y: auto; }
+.sq-sug { display: block; width: 100%; text-align: left; font: inherit; font-size: .86rem; padding: 8px 6px; border: 0;
+  border-bottom: 1px solid var(--border); background: none; color: var(--ink); cursor: pointer; }
+.sq-sug:active { background: var(--surface-2); }
+.sq-sug-d { display: block; color: var(--ink-soft); font-size: .8rem; }
+.sq-sug-s { display: block; color: var(--ink-faint); font-size: .72rem; }
+.sq-gfoot { padding: 8px 10px 0; font-size: .8rem; color: var(--ink-soft); }
+.sq-save { color: #1B7A42; }
+.sq-addgroup { margin-bottom: 12px; }
+.sq-trow { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+.sq-trow:last-of-type { border-bottom: 0; }
+.sq-grand { font-size: 1rem; }
+.sq-sec select, .sq-sec textarea { width: 100%; box-sizing: border-box; }
+.sq-sec textarea { font: inherit; font-size: .82rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 6px; resize: vertical; }
+.sq-actions { display: grid; gap: 8px; margin-bottom: 8px; }
+.sq-del { color: #A32D2D; }
+.sq-grid3.sq-money { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr); }
+.sq-noprice label { color: #A32D2D; font-weight: 700; } .sq-noprice input { border-color: #E24B4A; background: #FCEBEB; }

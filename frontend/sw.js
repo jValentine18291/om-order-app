@@ -9,7 +9,7 @@
 // on EVERY open, and opens outnumber deploys a hundred to one. Now the cached
 // copy is served instantly and the fresh one is fetched behind it, so a
 // deploy shows one open later and startup does not touch the network at all.
-const CACHE = "om-order-v445";
+const CACHE = "om-order-v446";
 
 // IPL artwork lives in its own cache, deliberately NOT version-stamped.
 // They are large, they are already fetched only when a section is opened, and
@@ -44,6 +44,13 @@ const SHELL = [
   "./stock-watch.js",
   "./stock-report.html",
   "./stock-report.js",
+  // The Sales card's quotation builder and printed quotation (21 Dec 2026).
+  "./quote-calc.js",
+  "./sales-quote.js",
+  "./quote-print.html",
+  "./quote-print.js",
+  "./quote-print.css",
+  "./img/om-letterhead.png",
   // The scanners, served from here since 21 Oct 2026 (see index.html).
   "./vendor/zxing-browser-0.1.5.min.js",
   "./vendor/barcode-detector-3.2.2.min.js",

@@ -166,6 +166,10 @@
           <span class="hub-txt"><strong>Service Slips</strong><small>Slips, parts and quotes</small></span>
           <span class="home-count hub-count" id="hub-quote-count" style="display:none;"></span>
         </button>
+        <button class="hub-card hub-sales" data-card="sales" type="button">
+          <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9.5 13.5c0-.8 1.1-1.5 2.5-1.5s2.5.7 2.5 1.5-1.1 1.3-2.5 1.5-2.5.7-2.5 1.5 1.1 1.5 2.5 1.5 2.5-.7 2.5-1.5"/></svg></span>
+          <span class="hub-txt"><strong>Sales</strong><small>Quotations</small></span>
+        </button>
         <button class="hub-card hub-accounts" data-card="accounts" type="button">
           <span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg></span>
           <span class="hub-txt"><strong>Accounts</strong><small>Sales reports</small></span>
@@ -181,6 +185,42 @@
         </button>
       </div>
       <div id="hub-footer"></div>
+    </section>
+
+    <!-- ============ SCREEN: SALES CARD ============ -->
+    <!-- John, 21 Dec 2026: quotations get a card of their own - building one
+         in the new design, and looking up AutoCount's. See sales-quote.js. -->
+    <section id="screen-card-sales" class="screen">
+      <div class="section-head page-head">
+        <h2 class="page-title">Sales</h2>
+      </div>
+      <div class="home-actions">
+        <button class="home-btn home-quote" data-go="qtnew">
+          <span class="home-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 11v6M9 14h6"/></svg>
+          </span>
+          <span class="home-txt"><strong>New Quotation</strong><small>Units and parts, with a note under each</small></span>
+        </button>
+        <!-- AutoCount's quotations, read-only (23 Oct 2026). On the Sales card
+             since 21 Dec 2026, moved from Service Slips. -->
+        <button class="home-btn home-quote" data-go="qt" id="home-qt">
+          <span class="home-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h3M8 17h3M14 13h2M14 17h2"/></svg>
+          </span>
+          <span class="home-txt"><strong>Quotations</strong><small>What we have quoted, from AutoCount</small></span>
+        </button>
+      </div>
+      <div class="section-head" style="margin-top:14px"><p class="eyebrow">Quotations made here</p></div>
+      <div id="sq-list"></div>
+    </section>
+
+    <!-- ============ SCREEN: BUILDING A QUOTATION ============ -->
+    <section id="screen-sq" class="screen">
+      <div class="section-head page-head sq-head">
+        <h2 class="page-title" id="sq-title">New quotation</h2>
+        <span class="sq-saved" id="sq-saved"></span>
+      </div>
+      <div id="sq-body"></div>
     </section>
 
     <!-- ============ SCREEN: PURCHASER CARD ============ -->
@@ -395,14 +435,6 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h13M4 11h13M4 16h6"/><path d="M17 15v6M14 18h6"/></svg>
           </span>
           <span class="home-txt"><strong>Bulk Order</strong><small>Request several parts at once</small></span>
-        </button>
-        <!-- AutoCount's quotations, read-only (23 Oct 2026). A function like the
-             rest since 21 Dec 2026: on the Sales list, so every job but Technician. -->
-        <button class="home-btn home-buy" data-go="qt" id="home-qt">
-          <span class="home-ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h3M8 17h3M14 13h2M14 17h2"/></svg>
-          </span>
-          <span class="home-txt"><strong>Quotations</strong><small>What we have quoted, from AutoCount</small></span>
         </button>
         <button class="home-btn home-buy" data-go="requests">
           <span class="home-ic">
@@ -2146,5 +2178,9 @@
   <script src="./app.js"></script>
   <!-- After app.js: uses its api(), $ and escapeHtml. -->
   <script src="./stock-watch.js"></script>
+  <!-- The quotation builder (21 Dec 2026), and the arithmetic it shares with
+       the server and the printed quotation. -->
+  <script src="./quote-calc.js"></script>
+  <script src="./sales-quote.js"></script>
 </body>
 </html>

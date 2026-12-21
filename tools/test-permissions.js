@@ -75,11 +75,12 @@ check("a technician gets five buttons", of("kangmin").effective_functions,
   ["open", "view", "find", "ipl", "bulk"]);
 // Sales: the table's ten - Open Service and Quotations in, Purchase Orders and
 // Shipments out.
-check("sales gets ten", of("carmen").effective_functions,
-  ["new", "open", "close", "view", "find", "ipl", "quote", "bulk", "qt", "requests"]);
-check("the purchaser gets Sales plus the Purchaser card's three", of("iris").effective_functions.length, 13);
-check("an admin gets all fourteen", of("john").effective_functions.length, 14);
-check("which is every button there is", FN.IDS.length, 14);
+// New Quotation joined the Sales list with the Sales card (21 Dec 2026).
+check("sales gets eleven", of("carmen").effective_functions,
+  ["new", "open", "close", "view", "find", "ipl", "quote", "bulk", "qtnew", "qt", "requests"]);
+check("the purchaser gets Sales plus the Purchaser card's three", of("iris").effective_functions.length, 14);
+check("an admin gets all fifteen", of("john").effective_functions.length, 15);
+check("which is every button there is", FN.IDS.length, 15);
 
 console.log("\n-- giving one person their own list --");
 auth.setUserFunctions("kangmin", ["open", "view", "find", "ipl", "bulk", "requests"]);
@@ -149,7 +150,7 @@ const html = fs.readFileSync(path.resolve(__dirname, "..", "frontend", "index.ht
 // Service Slips and the three other cards' own screens (21 Dec 2026), each to
 // the next screen.
 const screenOf = (id) => { const at = html.indexOf(`id="${id}"`); return html.slice(at, html.indexOf("<section", at + 1)); };
-const home = ["screen-home", "screen-card-purchaser", "screen-card-accounts", "screen-card-admin"].map(screenOf).join("");
+const home = ["screen-home", "screen-card-sales", "screen-card-purchaser", "screen-card-accounts", "screen-card-admin"].map(screenOf).join("");
 const inHtml = [...home.matchAll(/class="home-btn[^"]*"[^>]*data-go="([a-z-]+)"/g)].map((m) => m[1]);
 // "people", "jobs" and "logs" are extras rather than jobs - decided by who
 // you are, not handed out per person - so none is on the list.

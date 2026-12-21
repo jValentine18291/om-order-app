@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- The printed Sales Quotation in the new design (John, 21 Dec 2026).
+     Opened from the quotation builder on the Sales card: quote-print.html?id=N.
+     "Print / Save as PDF" gives the A4 pages; the bar does not print. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OM Quotation</title>
+<link rel="stylesheet" href="./quote-print.css">
+<style id="page-boxes"></style>
+</head>
+<body>
+<div class="bar">
+  <span id="bar-txt">Print preview - this is exactly what prints, or saves as a PDF.</span>
+  <span><button type="button" id="back">Back</button> <button type="button" class="go" id="print">Print / Save as PDF</button></span>
+</div>
+<div class="page" id="sheet"><div class="status">Reading the quotation…</div></div>
+<script src="./quote-calc.js"></script>
+<script src="./quote-print.js"></script>
+</body>
+</html>

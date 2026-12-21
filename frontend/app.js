@@ -76,7 +76,7 @@ function formatDate(ts) {
 // ---- Screen navigation -----------------------------------------------------
 // "purchase" is the part-requests list (Orders); "po" and "po-detail" are the
 // supplier purchase orders. Different things, named apart on purpose.
-const SCREENS = ["role", "hub", "card-purchaser", "card-accounts", "card-admin", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs", "stock"];
+const SCREENS = ["role", "hub", "card-sales", "card-purchaser", "card-accounts", "card-admin", "sq", "home", "new", "open", "close", "view", "find", "slip", "purchase", "quote", "ipl", "bulk", "qt", "po", "po-detail", "ship", "ship-detail", "ship-edit", "people", "jobs", "stock"];
 
 // ---- Who is using this phone ------------------------------------------------
 // Staff pick their name once per phone; the choice is remembered and decides
@@ -889,7 +889,7 @@ function applyRoleToHome() {
   // handing out someone else's functions is worse than an empty screen.
   const allowed = rememberedFunctions()
     || (window.OM_FUNCTIONS ? OM_FUNCTIONS.functionsFor({ role }) : []);
-  const CARD_BTNS = "#screen-home .home-btn, #screen-card-purchaser .home-btn, #screen-card-accounts .home-btn";
+  const CARD_BTNS = "#screen-home .home-btn, #screen-card-sales .home-btn, #screen-card-purchaser .home-btn, #screen-card-accounts .home-btn";
   document.querySelectorAll(CARD_BTNS).forEach((b) => {
     b.style.display = allowed.includes(b.dataset.go) ? "flex" : "none";
   });
@@ -987,6 +987,8 @@ function showScreen(name) {
   shownScreen = name;
   // Stock Watch's out-of-stock and running-low counts, on its button.
   if (name === "card-purchaser" && typeof swCardCounts === "function") swCardCounts();
+  // The quotations made on the Sales card, freshest first.
+  if (name === "card-sales" && typeof sqRenderList === "function") sqRenderList();
   const card = Object.keys(CARD_SCREEN).find((k) => CARD_SCREEN[k] === name);
   if (card) currentCard = card;
   // Home link visible everywhere except the screen this person starts on and
@@ -1051,7 +1053,7 @@ async function goHome() {
 // Shipments lands on Purchaser, not two taps away. For somebody with one card
 // it is Service Slips, as it always was.
 let currentCard = "service";
-const CARD_SCREEN = { service: "home", purchaser: "card-purchaser", accounts: "card-accounts", admin: "card-admin" };
+const CARD_SCREEN = { service: "home", sales: "card-sales", purchaser: "card-purchaser", accounts: "card-accounts", admin: "card-admin" };
 const CARD_SCREENS = Object.values(CARD_SCREEN);
 let shownScreen = "";
 function homeTarget() {
@@ -10962,6 +10964,7 @@ document.querySelectorAll(".home-btn").forEach((b) =>
     else if (go === "ipl") { enterIpl(); }
     else if (go === "po") { enterPurchaseOrders(); }
     else if (go === "qt") { enterQuotations(); }
+    else if (go === "qtnew") { sqNew(); }
     else if (go === "ship") { enterShipments(); }
     else if (go === "people") { showScreen("people"); renderPeople(); }
     else if (go === "jobs") { showScreen("jobs"); renderJobsAdmin(); }
