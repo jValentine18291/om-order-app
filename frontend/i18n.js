@@ -917,6 +917,7 @@
     "Last change": "最近变更",
     "Steps before 2 Oct 2026 were not kept.": "2026年10月2日之前的步骤没有记录。",
     "Marked repaired": "已标记修好",
+    "Not in AutoCount yet": "还没进 AutoCount",
     "Put back to Need Repair": "改回需要维修",
     "Collection undone": "取回已撤销",
     "Registered": "已登记",

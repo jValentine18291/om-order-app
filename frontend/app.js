@@ -9128,7 +9128,11 @@ function vsActivityHtml(m) {
         // The SO number on a line of its own under the label, with who did
         // it (John, 4 Nov 2026): beside it, they pushed the date onto a second
         // line out of step with every other row.
-        h.field === "so" && h.to_value ? `<span class="vs-step-sub"><span class="mono">${escapeHtml(h.to_value)}</span>${
+        // Never the app's temporary number, SO-2026-00463: it is no Sales Order
+        // in AutoCount, and colleagues went looking for it (John, 22 Dec 2026).
+        h.field === "so" && h.to_value ? `<span class="vs-step-sub">${/^SO-20\d\d-\d{5}$/.test(h.to_value)
+          ? "<span>Not in AutoCount yet</span>"
+          : `<span class="mono">${escapeHtml(h.to_value)}</span>`}${
           h.who ? ` · ${escapeHtml(h.who)}` : ""}</span>` : ""}</div>`;
   });
   const older = !steps.some((h) => h.field === "state" && !h.from_value);

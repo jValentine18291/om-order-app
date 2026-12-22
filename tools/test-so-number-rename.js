@@ -69,5 +69,19 @@ check("an order not in AutoCount yet keeps its temporary number", steps(waiting.
 check("a number that is not this slip's is never guessed at", steps(stranger.no), [a.temp]);
 check("a second start changes nothing", slips.repairTemporarySoNumbers(), { steps: 0, parts: 0, rounds: 0 });
 
+console.log("\n-- what Activity draws (app.js itself) --");
+const fs = require("fs");
+const src = fs.readFileSync(path.resolve(__dirname, "..", "frontend", "app.js"), "utf8").replace(/\r\n/g, "\n");
+const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf("\n}\n", src.indexOf(b)) + 2);
+const draw = new Function("escapeHtml", "formatDate", "CONDEMN_REASON_LABEL",
+  cut("const MACHINE_STATE = {", "function machinePill(") + "\n" + cut("function vsStepLabel(", "function vsActivityHtml(") +
+  "\nreturn vsActivityHtml;")((x) => String(x), (t) => String(t).slice(0, 10), {});
+const drawn = (no) => draw(slips.getSlip(no).machines[0]);
+const count = (html, re) => (html.match(re) || []).length;
+check("sent: AutoCount's number once, one step, no temporary number",
+  [count(drawn(a.no), /SO-2612-082/g), count(drawn(a.no), /SO Created/g), /SO-20\d\d-\d{5}/.test(drawn(a.no))], [1, 1, false]);
+check("not sent: says so, once, without the temporary number",
+  [count(drawn(waiting.no), /Not in AutoCount yet/g), count(drawn(waiting.no), /SO Created/g), /SO-20\d\d-\d{5}/.test(drawn(waiting.no))], [1, 1, false]);
+
 console.log(failures ? `\n${failures} FAILED` : "\nall passed");
 process.exit(failures ? 1 : 0);
