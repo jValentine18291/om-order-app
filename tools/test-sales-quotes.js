@@ -204,7 +204,7 @@ const INDIVIDUAL = { template: "individual", groups: [
   const tagsOf = (h) => [...h.matchAll(/class="tag war">([^<]+)</g)].map((m) => m[1]);
   const blocks = (h) => [...h.matchAll(/class="war-block"><div class="h">(Warranty \d)[\s\S]*?<p>([^<]{0,14})/g)].map((m) => [m[1], m[2]]);
   let h = await print(doc(["y1", "m6", "bat"], ["y1", "bat", "m6", ""]));
-  check("each item's own warranty, by number and length", tagsOf(h), ["Warranty 2: 1 year", "Warranty 3: 1 year / 400 cycles", "Warranty 1: 6 months"]);
+  check("each item's own warranty, by number alone (John, 22 Dec 2026)", tagsOf(h), ["Warranty 2", "Warranty 3", "Warranty 1"]);
   check("and the wording under the same numbers", blocks(h), [["Warranty 1", "Six (06) month"], ["Warranty 2", "One (1) year l"], ["Warranty 3", "Lithium-Ion Ba"]]);
   // Prince's, 22 Dec 2026: four emails with no space between them widened the
   // page and pushed the quotation's number and dates off it.

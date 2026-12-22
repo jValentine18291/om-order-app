@@ -33,7 +33,7 @@
     const stock = String(it.stock == null ? "auto" : it.stock).trim();
     if (stock.toLowerCase() === "auto") { if (Number(it.bal) > 0) t.push(`<span class="tag stock">In stock</span>`); }
     else if (stock) t.push(`<span class="tag ${/^in stock$/i.test(stock) ? "stock" : "low"}">${E(stock)}</span>`);
-    if (w) t.push(`<span class="tag war">Warranty ${w.no}: ${E(w.label)}</span>`);
+    if (w) t.push(`<span class="tag war">Warranty ${w.no}</span>`);   // explained in the Warranty section
     if (it.kind === "free") t.push(`<span class="tag free">Complimentary</span>`);
     if (it.kind === "optional") t.push(`<span class="tag opt">Optional - not in the total</span>`);
     return t.length ? `<div class="tags">${t.join("")}</div>` : "";

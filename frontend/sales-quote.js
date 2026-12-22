@@ -249,7 +249,7 @@
   function warrantyHtml() {
     const on = C.activeWarranties(sq.doc);
     const pay = sq.doc.terms.pay;
-    return fold("w", "Warranty", on.length ? on.map((w) => w.id === "bat" ? "Battery" : w.label).join(", ") : "None", `
+    return fold("w", "Warranty", on.length ? on.map((w) => `${w.no}: ${w.id === "bat" ? "Battery" : w.label}`).join(" · ") : "None", `
       <p class="nsm-hint sq-w-hint">The ones ticked here are printed. Choosing one on an item ticks it for you.</p>
       ${C.WARRANTIES.map((w) => {
         const a = on.find((x) => x.id === w.id), n = itemsWith(w.id);
@@ -275,7 +275,9 @@
     return `<div class="field"><label>Warranty</label><select data-i="warranty">
       <option value="">No warranty</option>
       ${C.WARRANTIES.map((w) => { const a = on.find((x) => x.id === w.id);
-        return `<option value="${w.id}"${it.warranty === w.id ? " selected" : ""}>${a ? `Warranty ${a.no}: ` : ""}${esc(w.label)}${w.id === "bat" ? " (battery / charger)" : ""}</option>`; }).join("")}
+        // Just the number (John, 22 Dec 2026); the Warranty section says what each
+        // is. One not in use yet has no number, so it is offered by name.
+        return `<option value="${w.id}"${it.warranty === w.id ? " selected" : ""}>${a ? `Warranty ${a.no}` : `+ Add ${w.id === "bat" ? "battery / charger" : esc(w.label)}`}</option>`; }).join("")}
     </select></div>`;
   }
 
