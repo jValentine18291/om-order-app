@@ -1867,10 +1867,49 @@ function renameOrder(oldSoNumber, newSoNumber) {
     db.prepare("UPDATE orders SET so_number = ? WHERE so_number = ?").run(to, from);
     // The machines point at the order by number, so they move with it.
     db.prepare("UPDATE slip_machines SET so_number = ? WHERE so_number = ?").run(to, from);
-    db.prepare("UPDATE orders SET notes = notes WHERE so_number = ?").run(to);
+    // So do the slip's additional parts, a machine's earlier repair, and the
+    // "SO Created" step in its Activity. The step was missed until 22 Dec 2026:
+    // it kept the app's temporary number, and Activity, finding no step with
+    // the real one, drew a second - so slip 00362 read as two Sales Orders,
+    // SO-2026-00463 and SO-2612-082, when only the second ever existed.
+    for (const sql of [
+      "UPDATE machine_parts SET so_number = ? WHERE so_number = ?",
+      "UPDATE machine_rounds SET so_number = ? WHERE so_number = ?",
+      "UPDATE machine_status_history SET to_value = ? WHERE field = 'so' AND to_value = ?",
+    ]) db.prepare(sql).run(to, from);
   });
   tx();
   return { ok: true, so_number: to };
+}
+
+// THE TEMPORARY NUMBERS LEFT BEHIND before renameOrder moved them (22 Dec
+// 2026): every "SO Created" step there was, 244 of them, and three additional
+// parts. A temporary number ends in its order's own id (checked against all
+// 244 on the live server), so each goes to that order - and only if the order
+// is on the same slip and is in AutoCount. One still waiting to be sent keeps
+// its temporary number: it is still the right one. Nothing to do after the
+// first start.
+function repairTemporarySoNumbers() {
+  const TEMP = "SO-20[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9]";
+  const target = (col, slipId) =>
+    `SELECT o.so_number FROM orders o JOIN service_slips s ON o.notes = 'S/S: ' || s.slip_number
+      WHERE s.id = ${slipId} AND o.id = CAST(substr(${col}, 9) AS INTEGER)
+        AND TRIM(IFNULL(o.autocount_doc_no, '')) != '' AND o.so_number NOT GLOB '${TEMP}'`;
+  const fix = (table, col, slipId, also = "") => {
+    const ref = `${table}.${col}`;
+    return Number(db.prepare(
+      `UPDATE ${table} SET ${col} = (${target(ref, slipId)})
+        WHERE ${col} GLOB '${TEMP}' ${also}
+          AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.so_number = ${ref})
+          AND EXISTS (${target(ref, slipId)})`
+    ).run().changes) || 0;
+  };
+  return db.transaction(() => ({
+    steps: fix("machine_status_history", "to_value", "machine_status_history.slip_id", "AND field = 'so'"),
+    parts: fix("machine_parts", "so_number",
+      "COALESCE(machine_parts.slip_id, (SELECT m.slip_id FROM slip_machines m WHERE m.id = machine_parts.machine_id))"),
+    rounds: fix("machine_rounds", "so_number", "machine_rounds.slip_id"),
+  }))();
 }
 
 // Record which AutoCount Sales Order an app order became, clearing any earlier
@@ -4205,7 +4244,7 @@ const slips = {
   setCondemnSignature, getCondemnSignature, unsignedCondemned,
   setCollectionSignature, getCollectionSignature, unsignedNoIssue,
   setMachineIplModel,
-  machineNeedsQuoteFirst, quoteAnswered, quoteBlockReason, techniciansForMachine, setSlipInvoiced, slipOrderRefs, createSlipOrder, quotationForSlip, issueQuotation, slipQuotations, quotationByRef, setQuotationDrive, getSlipOrder, getSlipOrders, setOrderAutocountDocNo, setOrderAutocountError, ordersAwaitingAutoCount, renameOrder, setSlipDrive, closeSlip, closeTakenBack,
+  machineNeedsQuoteFirst, quoteAnswered, quoteBlockReason, techniciansForMachine, setSlipInvoiced, slipOrderRefs, createSlipOrder, quotationForSlip, issueQuotation, slipQuotations, quotationByRef, setQuotationDrive, getSlipOrder, getSlipOrders, setOrderAutocountDocNo, setOrderAutocountError, ordersAwaitingAutoCount, renameOrder, repairTemporarySoNumbers, setSlipDrive, closeSlip, closeTakenBack,
 };
 
 // ---- One-off: read the status of every open slip again ---------------------
@@ -4233,6 +4272,16 @@ try {
   if (fixed) console.log(`[db] ${fixed} invoiced slip(s) with an order still waiting for its number: back to SO Created`);
 } catch (e) {
   console.error("[db] invoiced-slip recheck failed:", e.message);
+}
+
+// The temporary SO numbers Activity kept showing - see the function.
+try {
+  const r = repairTemporarySoNumbers();
+  if (r.steps || r.parts || r.rounds) {
+    console.log(`[db] temporary SO numbers replaced: ${r.steps} activity step(s), ${r.parts} additional part(s), ${r.rounds} earlier repair(s)`);
+  }
+} catch (e) {
+  console.error("[db] temporary SO number repair failed:", e.message);
 }
 
 // Guarded on there being no PART_SO row yet, so it happens once. CLOSED and
