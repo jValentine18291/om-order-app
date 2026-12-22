@@ -119,7 +119,7 @@
 
   function render() {
     const d = sq.doc;
-    $("sq-title").textContent = d.customer.name ? `Quotation · ${d.customer.name}` : "New quotation";
+    title();
     $("sq-saved").textContent = "Saved";
     const nums = C.numbering(d);
     $("sq-body").innerHTML = `
@@ -145,6 +145,11 @@
     fillHints();
   }
 
+  function title() {
+    const name = C.customerName(sq.doc.customer);
+    $("sq-title").textContent = name ? `Quotation · ${name}` : "New quotation";
+  }
+
   function customerHtml() {
     const c = sq.doc.customer;
     if (!c.name) {
@@ -154,11 +159,15 @@
     }
     return `<div class="sq-sec"><h3>Customer <button type="button" class="sq-link" data-act="cust-change">Change</button></h3>
       <div class="sq-cust"><strong>${esc(c.name)}</strong>${c.code ? ` <span class="sq-code">${esc(c.code)}</span>` : ""}
-        ${c.addr.length ? `<div class="sq-addr">${c.addr.map(esc).join("<br>")}</div>` : ""}</div>
+        ${c.addr.length && !C.isCash(c) ? `<div class="sq-addr">${c.addr.map(esc).join("<br>")}</div>` : ""}</div>
+      ${C.isCash(c) ? `<div class="field sq-cash"><label>Person or company name</label>
+        <input type="text" data-c="cash" value="${at(c.cash)}" maxlength="75" autocomplete="off" placeholder="e.g. Yen Lee Fireweld Pte Ltd" /></div>
+      <div class="field"><label>Address (optional)</label>
+        <textarea data-c="addr" rows="3" placeholder="One line each, up to 5">${esc(c.addr.join("\n"))}</textarea></div>` : ""}
       <div class="sq-grid3">
-        <div class="field"><label>Attn</label><input data-c="attn" value="${at(c.attn)}" /></div>
-        <div class="field"><label>Tel</label><input data-c="tel" value="${at(c.tel)}" inputmode="tel" /></div>
-        <div class="field"><label>Email</label><input data-c="email" value="${at(c.email)}" inputmode="email" /></div>
+        <div class="field"><label>Attn</label><input type="text" data-c="attn" value="${at(c.attn)}" /></div>
+        <div class="field"><label>Tel</label><input type="text" data-c="tel" value="${at(c.tel)}" inputmode="tel" /></div>
+        <div class="field"><label>Email</label><input type="text" data-c="email" value="${at(c.email)}" inputmode="email" /></div>
       </div></div>`;
   }
 
@@ -216,7 +225,7 @@
             <option value="optional"${it.kind === "optional" ? " selected" : ""}>Optional add-on</option></select></div>
         </div>
         <div class="field"><label>Stock line - "auto" says In stock when AutoCount has some; blank says nothing</label>
-          <input data-i="stock" value="${at(it.stock)}" placeholder="e.g. In stock: 1 unit - subject to prior sales" /></div>
+          <input type="text" data-i="stock" value="${at(it.stock)}" placeholder="e.g. In stock: 1 unit - subject to prior sales" /></div>
       </div>` : ""}
     </div>`;
   }
@@ -289,8 +298,8 @@
     return `<div class="sq-sec"><h3>Other terms</h3>
       <div class="sq-grid3">
         <div class="field"><label>Valid for (days)</label><input data-t="validDays" type="number" min="1" max="365" value="${at(t.validDays)}" /></div>
-        <div class="field"><label>Delivery</label><input data-t="delivery" value="${at(t.delivery)}" /></div>
-        <div class="field"><label>Lead time</label><input data-t="lead" value="${at(t.lead)}" /></div>
+        <div class="field"><label>Delivery</label><input type="text" data-t="delivery" value="${at(t.delivery)}" /></div>
+        <div class="field"><label>Lead time</label><input type="text" data-t="lead" value="${at(t.lead)}" /></div>
       </div>
     </div>`;
   }
@@ -347,7 +356,11 @@
     if (el.id === "sq-item-q") return itemSearch(el.value);
     if (el.dataset.w) return tickWarranty(el.dataset.w, el.checked);
     const val = NUMERIC.includes(el.dataset.i || el.dataset.t) ? (el.value === "" ? 0 : Number(el.value)) : el.value;
-    if (el.dataset.c) { d.customer[el.dataset.c] = val; return changed(); }
+    if (el.dataset.c) {
+      d.customer[el.dataset.c] = el.dataset.c === "addr" ? val.split("\n").slice(0, 5) : val;
+      if (el.dataset.c === "cash") title();
+      return changed();
+    }
     if (el.dataset.g) { d.groups[Number(el.closest(".sq-group").dataset.gi)].title = val; return changed(); }
     if (el.dataset.i) {
       const row = el.closest(".sq-item");
@@ -373,7 +386,7 @@
   // ---- Buttons -------------------------------------------------------------
 
   $("sq-body").addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-act], [data-tpl], [data-pick-item], [data-pick-cust]");
+    const b = e.target.closest("[data-act], [data-tpl], [data-pick-item], [data-pick-cust], [data-pick-cash]");
     if (!b) return;
     const d = sq.doc;
     const grp = b.closest(".sq-group");
@@ -382,11 +395,12 @@
     const ii = row ? Number(row.dataset.ii) : -1;
 
     if (b.dataset.tpl) { d.template = b.dataset.tpl; render(); return changed(); }
+    if ("pickCash" in b.dataset) return pickCustomer(C.CASH_SALES.code, C.CASH_SALES.name, b.dataset.pickCash);
     if (b.dataset.pickCust) return pickCustomer(b.dataset.pickCust, b.dataset.name);
     if (b.dataset.pickItem) return addItem(gi, b.dataset.pickItem);
 
     switch (b.dataset.act) {
-      case "cust-change": d.customer = { code: "", name: "", addr: [], attn: "", tel: "", email: "" }; render(); changed(); break;
+      case "cust-change": d.customer = { code: "", name: "", cash: "", addr: [], attn: "", tel: "", email: "" }; render(); changed(); break;
       case "adding": sq.adding = gi; render(); setTimeout(() => { const q = $("sq-item-q"); if (q) q.focus(); }, 30); break;
       case "adding-done": sq.adding = -1; render(); break;
       case "add-group": d.groups.push({ title: "", items: [] }); sq.adding = d.groups.length - 1; render(); changed(); break;
@@ -432,19 +446,25 @@
       box.innerHTML = results.length
         ? results.map((r) => `<button type="button" class="sq-sug" data-pick-cust="${at(r.acc_no)}" data-name="${at(r.company)}"><strong>${esc(r.company)}</strong> <span class="sq-code">${esc(r.acc_no)}</span></button>`).join("")
         : `<p class="nsm-hint">No AutoCount customer matches.</p>`;
+      // Not one of ours: straight onto Cash Sales with the name just typed.
+      const typed = q.trim();
+      if (!/^cash/i.test(typed)) box.innerHTML += `<button type="button" class="sq-sug sq-sug-cash" data-pick-cash="${at(typed)}">Not in AutoCount? Quote as <strong>CASH SALES - ${esc(typed)}</strong></button>`;
     } catch (_) { /* suggestions only */ }
   }
-  async function pickCustomer(acc, name) {
+  async function pickCustomer(acc, name, cash = "") {
     const d = sq.doc;
-    d.customer = { code: acc, name, addr: [], attn: "", tel: "", email: "" };
+    d.customer = { code: acc, name, cash, addr: [], attn: "", tel: "", email: "" };
     try {
       const c = await api(`/api/sales-quotes/debtor/${encodeURIComponent(acc)}`);
-      d.customer = { code: acc, name: c.company || name, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "" };
+      d.customer = { code: acc, name: c.company || name, cash, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "" };
       // The customer's own term, which is what most quotations say.
       if (c.term) d.terms.pay = C.payTerm(c.term);
     } catch (_) { /* the name alone will do */ }
     render();
     changed();
+    // Cash Sales without a name yet: that is the next thing to type.
+    const who = document.querySelector('#sq-body [data-c="cash"]');
+    if (who && !who.value) who.focus();
   }
 
   // ---- Adding a unit or part ----------------------------------------------

@@ -161,13 +161,13 @@
 
     // The footer and, from page 2, a running header - in the page margins, so
     // they land on every page however the content breaks.
-    const cust = String(c.name || "").replace(/"/g, "'");
+    const cust = C.customerName(c).replace(/["\\]/g, "'");
     document.getElementById("page-boxes").textContent = `
       @page { @bottom-left { content: "Outboard & Marine Pte Ltd  ·  (65) 6743 4039  ·  sales@omprotools.com.sg"; font: 7pt "Segoe UI", Arial, sans-serif; color: #7b8698; }
               @bottom-right { content: "${qno}  ·  Page " counter(page) " of " counter(pages); font: 7pt "Segoe UI", Arial, sans-serif; color: #7b8698; }
               @top-right { content: "QUOTATION  ·  ${qno}  ·  ${cust}"; font: 700 7.5pt "Segoe UI", Arial, sans-serif; color: #16294a; } }
       @page :first { @top-right { content: none; } }`;
-    document.title = `${qno} ${c.name || ""}`.trim();
+    document.title = `${qno} ${C.customerName(c)}`.trim();
 
     const body = doc.groups.filter((g) => g.items.length)
       .map((g) => { const gi = doc.groups.indexOf(g); return groupCard(doc, g, gi, nums[gi], tot.groups[gi]); }).join("");
@@ -187,8 +187,8 @@
       <div class="parties">
         <div class="card">
           <div class="lab">Prepared for</div>
-          <div class="cust-name">${E(c.name || "-")}</div>
-          <div class="cust-addr">${(c.addr || []).map(E).join("<br>")}</div>
+          <div class="cust-name">${E(C.customerName(c) || "-")}</div>
+          <div class="cust-addr">${(c.addr || []).filter((a) => String(a).trim()).map(E).join("<br>")}</div>
           <div class="cust-attn">${attn}</div>
         </div>
         <div class="card">

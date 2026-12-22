@@ -86,6 +86,18 @@
     return out;
   }
 
+  // SOMEBODY NOT IN AUTOCOUNT is quoted on the Cash Sales account with their
+  // name beside it, "CASH SALES - Yen Lee Fireweld Pte Ltd" (John, 22 Dec
+  // 2026) - as 136 of 2026's 155 Cash Sales quotations in AutoCount are. The
+  // account's name and the person's are kept apart (customer.cash) and joined
+  // here, so every screen and the printout say it the same way.
+  const CASH_SALES = { code: "C0112", name: "CASH SALES" };
+  const isCash = (c) => /^cash sales\b/i.test(String((c && c.name) || "").trim());
+  function customerName(c) {
+    const name = String((c && c.name) || "").trim(), who = String((c && c.cash) || "").trim();
+    return isCash(c) && who ? `${name} - ${who}` : name;
+  }
+
   // THE WARRANTIES OM GIVES (John, 22 Dec 2026, from AutoCount's own lists).
   // Sales tick the ones a quotation has, then choose one of those on each
   // item. The app does not guess for a machine: ride-ons get a year where most
@@ -140,5 +152,6 @@
   }
 
   return { GST_RATE, money, lineAmount, lineSaving, groupTotals, quoteTotals, numbering,
+           CASH_SALES, isCash, customerName,
            WARRANTIES, WARRANTY_IDS, activeWarranties, warrantyOf, PAY_TERMS, payTerm, isBattery };
 });

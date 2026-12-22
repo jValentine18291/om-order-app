@@ -99,6 +99,9 @@ function cleanDoc(d) {
     customer: {
       code: str(c.code, 30).trim(),
       name: str(c.name, 200),
+      // Who it really is, on a Cash Sales quotation only. AutoCount holds 100
+      // characters for the whole name, account included.
+      cash: calc.isCash(c) ? str(c.cash, 75).replace(/\s+/g, " ") : "",
       addr: (Array.isArray(c.addr) ? c.addr : []).slice(0, 5).map((a) => str(a, 120)),
       attn: str(c.attn, 120),
       tel: str(c.tel, 60),
@@ -136,7 +139,7 @@ function create({ doc, by }) {
   const info = db.prepare(
     `INSERT INTO sales_quotes (template, debtor_code, customer, total, doc, created_by, updated_by)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(clean.template, clean.customer.code, clean.customer.name, summaryOf(clean), JSON.stringify(clean), str(by, 40), str(by, 40));
+  ).run(clean.template, clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), str(by, 40));
   return get(Number(info.lastInsertRowid));
 }
 
@@ -161,7 +164,7 @@ function save(id, { doc, by }) {
   db.prepare(
     `UPDATE sales_quotes SET template = ?, debtor_code = ?, customer = ?, total = ?, doc = ?,
             updated_by = ?, updated_at = datetime('now','localtime') WHERE id = ?`
-  ).run(clean.template, clean.customer.code, clean.customer.name, summaryOf(clean), JSON.stringify(clean), str(by, 40), Number(id));
+  ).run(clean.template, clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), Number(id));
   return get(id);
 }
 

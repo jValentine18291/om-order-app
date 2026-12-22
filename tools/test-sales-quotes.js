@@ -100,6 +100,17 @@ const INDIVIDUAL = { template: "individual", groups: [
     groups: [{ items: [item("y1"), item("m6"), item("bat"), item(""), item("y2")] }] } });
   check("a ride-on on 1 year and a blower on 6 months, on one quotation; y2 was not ticked",
     [qw.doc.terms.warranties, qw.doc.groups[0].items.map((x) => x.warranty), qw.doc.terms.pay], [["m6", "y1", "bat"], ["y1", "m6", "bat", "", ""], "30 Days"]);
+  // Somebody not in AutoCount: "CASH SALES - Yen Lee Fireweld Pte Ltd" (John,
+  // 22 Dec 2026), as OM's AutoCount quotations have it.
+  const cq = quotes.create({ by: "John", doc: { customer: { code: "C0112", name: "CASH SALES", cash: "Yen Lee  Fireweld Pte Ltd", addr: ["1 Road", "Singapore 1"] } } });
+  check("Cash Sales carries the name, on the quotation and in the list",
+    [cq.doc.customer.cash, cq.customer, quotes.list().find((x) => x.id === cq.id).customer, cq.debtor_code],
+    ["Yen Lee Fireweld Pte Ltd", "CASH SALES - Yen Lee Fireweld Pte Ltd", "CASH SALES - Yen Lee Fireweld Pte Ltd", "C0112"]);
+  check("no name typed: plain Cash Sales", C.customerName({ name: "CASH SALES", cash: " " }), "CASH SALES");
+  check("a real customer never gets one", quotes.cleanDoc({ customer: { code: "C0521", name: "PRINCE'S", cash: "X" } }).customer.cash, "");
+  check("the longest still fits AutoCount's 100 characters",
+    C.customerName(quotes.cleanDoc({ customer: { name: "CASH SALES -EXPORT", cash: "x".repeat(300) } }).customer).length <= 100, true);
+  quotes.remove(cq.id);
   // A draft from before today, exactly as stored, and one with One year chosen.
   const old = (w1) => { const q = quotes.create({ by: "John", doc: {} });
     db.prepare("UPDATE sales_quotes SET doc = ? WHERE id = ?").run(JSON.stringify({ template: "individual", customer: { name: "OLD" },
@@ -197,6 +208,8 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("several emails are spaced, so they can wrap", /a@b\.sg; c@d\.sg; e@f\.sg/.test(h), true);
   check("and neither card can widen the page", /\.parties \{[^}]*minmax\(0, 1\.35fr\) minmax\(0, 1fr\)/
     .test(fs.readFileSync(path.join(root, "frontend", "quote-print.css"), "utf8")), true);
+  h = await print({ ...doc([], [""]), customer: { code: "C0112", name: "CASH SALES", cash: 'Tan "Bob" & Sons', addr: ["1 Road", ""] } });
+  check("printed as Cash Sales with the name, and safely", [/cust-name">CASH SALES - Tan &quot;Bob&quot; &amp; Sons</.test(h), /cust-addr">1 Road</.test(h)], [true, true]);
   h = await print(doc([], ["", ""]));
   check("spare parts only: no tags, no warranty section, no empty heading", [tagsOf(h), blocks(h), /<h2>Warranty/.test(h)], [[], [], false]);
 

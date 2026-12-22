@@ -4170,3 +4170,5 @@ details.vs-machine[open] > summary.vs-machine-name {
 .sq-w summary { cursor: pointer; color: var(--primary); padding: 3px 0; }
 .sq-w details p { margin: 2px 0 0; line-height: 1.45; }
 .sq-pay { margin-top: 8px; }
+.sq-sug-cash { color: #8c2f52; border-bottom: 0; }
+.sq-cash { margin-top: 8px; }
