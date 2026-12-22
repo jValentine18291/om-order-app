@@ -94,8 +94,13 @@ function cleanDoc(d) {
   const t = d.terms || {};
   const std = standardTerms();
   const ticked = calc.WARRANTY_IDS.filter((id) => t.warranties.includes(id));
+  const packages = d.template === "packages";
+  const cleaned = (Array.isArray(d.groups) ? d.groups : []).slice(0, 40).map((g) => ({
+    title: str(g && g.title, 200),
+    items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 200).map((it) => cleanItem(it, ticked)),
+  }));
   return {
-    template: d.template === "packages" ? "packages" : "individual",
+    template: packages ? "packages" : "individual",
     customer: {
       code: str(c.code, 30).trim(),
       name: str(c.name, 200),
@@ -107,10 +112,8 @@ function cleanDoc(d) {
       tel: str(c.tel, 60),
       email: str(c.email, 120),
     },
-    groups: (Array.isArray(d.groups) ? d.groups : []).slice(0, 40).map((g) => ({
-      title: str(g && g.title, 200),
-      items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 60).map((it) => cleanItem(it, ticked)),
-    })),
+    // Individual is one list, line by line, with no headings.
+    groups: packages ? cleaned : [{ title: "", items: cleaned.flatMap((g) => g.items).slice(0, 200) }],
     terms: {
       warranties: ticked,
       validDays: Math.round(num(t.validDays == null ? 30 : t.validDays, 1, 365)),

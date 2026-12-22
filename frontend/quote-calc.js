@@ -5,8 +5,8 @@
 // while building is the figure the customer reads.
 //
 // A quotation is a list of GROUPS. On the "packages" template a group is a
-// package; on "individual" it is one machine or set (the machine with its
-// battery and charger, say). Each group holds ITEMS:
+// package; "individual" is one plain list, a single group with no name (John,
+// 22 Dec 2026). Each group holds ITEMS:
 //   kind "item"      - counted in the price
 //   kind "free"      - complimentary: shown with what it is worth, costs 0
 //   kind "optional"  - an add-on: shown with its price, NOT in the total
@@ -70,20 +70,12 @@
     };
   }
 
-  // Item numbers as the printed quotation shows them. Packages run 1, 2, 3...
-  // straight through. Individual sets number their machine 1 and its
-  // accessories 1A, 1B - as OM's quotations already do.
+  // Item numbers as the printed quotation shows them: 1, 2, 3 straight down,
+  // through every package. Individual items were sets, 1 / 1A / 1B, for a day;
+  // John, 22 Dec 2026: "simply allow us to add in item line by line".
   function numbering(doc) {
-    const out = [];
-    const groups = (doc && doc.groups) || [];
     let n = 0;
-    groups.forEach((g, gi) => {
-      out[gi] = (g.items || []).map((_, ii) => {
-        if (doc.template === "packages") return String(++n);
-        return ii === 0 ? String(gi + 1) : String(gi + 1) + String.fromCharCode(64 + ii);
-      });
-    });
-    return out;
+    return ((doc && doc.groups) || []).map((g) => (g.items || []).map(() => String(++n)));
   }
 
   // SOMEBODY NOT IN AUTOCOUNT is quoted on the Cash Sales account with their

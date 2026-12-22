@@ -23,11 +23,11 @@
     id: null, doc: null, status: "DRAFT", qtDocNo: "",
     timer: null, saving: false, again: false,
     adding: -1,          // the group whose "add a unit or part" box is open
+    fold: {},            // which of Warranty and Other terms is unfolded
     open: {},            // "gi.ii" -> the item's extra fields are showing
     hints: {},           // code -> what it was last quoted at
   };
 
-  const groupWord = () => (sq.doc.template === "packages" ? "Package" : "Item");
   const hdrs = () => ({ "Content-Type": "application/json", "X-OM-User": userName() });
 
   // ---- The list on the Sales card -----------------------------------------
@@ -86,6 +86,7 @@
   function load(q) {
     sq.id = q.id; sq.doc = q.doc; sq.status = q.status; sq.qtDocNo = q.qt_doc_no || "";
     sq.open = {};
+    sq.fold = {};
     if (!sq.doc.groups.length) sq.doc.groups.push({ title: "", items: [] });
   }
 
@@ -130,11 +131,11 @@
       </div>
       <p class="nsm-hint sq-tpl-hint">${d.template === "packages"
         ? "Each package is priced on its own, with its saving - the customer picks one. No grand total."
-        : "Each item is one machine or set (the machine, then its battery and charger). They add up to one total."}</p>
-      ${warrantyHtml()}
+        : "Add units and parts one line at a time. They add up to one total."}</p>
       ${d.groups.map((g, gi) => groupHtml(g, gi, nums[gi])).join("")}
-      <button type="button" class="btn-secondary sq-addgroup" data-act="add-group">+ Add another ${groupWord().toLowerCase()}</button>
+      ${d.template === "packages" ? `<button type="button" class="btn-secondary sq-addgroup" data-act="add-group">+ Add another package</button>` : ""}
       <div class="sq-sec"><h3>Totals</h3><div id="sq-totals"></div></div>
+      ${warrantyHtml()}
       ${termsHtml()}
       <div class="sq-actions">
         <button type="button" class="btn-primary" data-act="print">Preview and print</button>
@@ -171,21 +172,22 @@
       </div></div>`;
   }
 
+  // A package has its name and its own total. Individual items are one plain
+  // list: no headings, just line after line.
   function groupHtml(g, gi, nums) {
-    const t = C.groupTotals(g);
-    const word = groupWord();
-    return `<div class="sq-group" data-gi="${gi}">
-      <div class="sq-ghead"><span class="sq-gno">${word.toUpperCase()} ${gi + 1}</span>
-        <input class="sq-gtitle" data-g="title" value="${at(g.title)}" placeholder="${word === "Package" ? "e.g. 520iHE3 hedge trimmer set" : "e.g. 520iHE3 battery pole hedge trimmer set"}" />
-        ${sq.doc.groups.length > 1 ? `<button type="button" class="sq-x" data-act="del-group" aria-label="Remove ${word.toLowerCase()} ${gi + 1}">×</button>` : ""}</div>
+    const pk = sq.doc.template === "packages";
+    return `<div class="sq-group${pk ? "" : " sq-flat"}" data-gi="${gi}">
+      ${pk ? `<div class="sq-ghead"><span class="sq-gno">PACKAGE ${gi + 1}</span>
+        <input type="text" class="sq-gtitle" data-g="title" value="${at(g.title)}" placeholder="e.g. 520iHE3 hedge trimmer set" />
+        ${sq.doc.groups.length > 1 ? `<button type="button" class="sq-x" data-act="del-group" aria-label="Remove package ${gi + 1}">×</button>` : ""}</div>` : ""}
       ${g.items.map((it, ii) => itemHtml(it, gi, ii, nums[ii], g.items.length)).join("")}
       ${sq.adding === gi ? pickerHtml(gi) : `<button type="button" class="sq-add" data-act="adding">+ Add unit or part</button>`}
-      <div class="sq-gfoot" id="sq-gfoot-${gi}">${groupFoot(t)}</div>
+      ${pk ? `<div class="sq-gfoot" id="sq-gfoot-${gi}">${groupFoot(C.groupTotals(g))}</div>` : ""}
     </div>`;
   }
 
   function groupFoot(t) {
-    const bits = [`${groupWord()} S$ <b>${money(t.sub)}</b>`, `GST S$ ${money(t.gst)}`, `<b>Total S$ ${money(t.total)}</b>`];
+    const bits = [`Package S$ <b>${money(t.sub)}</b>`, `GST S$ ${money(t.gst)}`, `<b>Total S$ ${money(t.total)}</b>`];
     if (t.saving) bits.push(`<span class="sq-save">saves S$ ${money(t.saving)}</span>`);
     if (t.optional) bits.push(`optional extra S$ ${money(t.optional)}`);
     return bits.join(" · ");
@@ -213,7 +215,7 @@
         <div class="field"><label>Amount</label><div class="sq-amt" data-amt="${key}">${it.kind === "free" ? "FREE" : money(C.lineAmount(it))}</div></div>
       </div>
       ${itemWarrantyHtml(it)}
-      <div class="field"><label>Notes - each line prints under the item</label>
+      <div class="field"><label>Remarks (optional) - printed below the item</label>
         <textarea data-i="notes" rows="2" placeholder="e.g. Max. runtime 40 mins&#10;Includes 1x BLi10 battery">${esc(it.notes)}</textarea></div>
       <button type="button" class="sq-link" data-act="more">${more ? "Fewer details" : "List price, complimentary or optional, stock"}</button>
       ${more ? `<div class="sq-more">
@@ -239,15 +241,16 @@
   }
 
   // ---- Warranties and payment (John, 22 Dec 2026) --------------------------
-  // Above the items, because they are chosen first: tick the warranties this
-  // quotation has, then each item offers just those.
+  // Below the items, folded (John, 22 Dec 2026: "so as to not crowd the form").
+  // So that nobody has to scroll down here first, every item offers all four:
+  // choosing one that is not ticked ticks it.
   const itemsWith = (id) => sq.doc.groups.flatMap((g) => g.items).filter((it) => it.warranty === id).length;
 
   function warrantyHtml() {
     const on = C.activeWarranties(sq.doc);
     const pay = sq.doc.terms.pay;
-    return `<div class="sq-sec"><h3>Warranties on this quotation</h3>
-      <p class="nsm-hint sq-w-hint">Tick the ones that apply, then choose one on each item. An item without one prints nothing.</p>
+    return fold("w", "Warranty", on.length ? on.map((w) => w.id === "bat" ? "Battery" : w.label).join(", ") : "None", `
+      <p class="nsm-hint sq-w-hint">The ones ticked here are printed. Choosing one on an item ticks it for you.</p>
       ${C.WARRANTIES.map((w) => {
         const a = on.find((x) => x.id === w.id), n = itemsWith(w.id);
         return `<div class="sq-w">
@@ -257,19 +260,31 @@
           ${a ? `<div class="sq-w-sub">${n ? `On ${n} item${n === 1 ? "" : "s"}` : "Not on any item yet"}</div>` : ""}
           <details><summary>Wording</summary><p>${esc(w.text)}</p></details></div>`;
       }).join("")}
-      <div class="field sq-pay"><label>Payment</label><select data-t="pay">
-        ${(C.PAY_TERMS.includes(pay) ? [] : [pay]).concat(C.PAY_TERMS).map((p) => `<option value="${at(p)}"${p === pay ? " selected" : ""}>${esc(p)}</option>`).join("")}
-      </select></div>
-    </div>`;
+    `);
+  }
+
+  // One of the two folding sections. Its heading says what is inside, so it
+  // can be read without opening it.
+  function fold(key, name, summary, body) {
+    return `<details class="sq-sec sq-fold" data-fold="${key}"${sq.fold[key] ? " open" : ""}>
+      <summary><span class="sq-fold-n">${name}</span><span class="sq-fold-s">${esc(summary)}</span></summary>${body}</details>`;
   }
 
   function itemWarrantyHtml(it) {
     const on = C.activeWarranties(sq.doc);
-    if (!on.length) return "";
     return `<div class="field"><label>Warranty</label><select data-i="warranty">
       <option value="">No warranty</option>
-      ${on.map((w) => `<option value="${w.id}"${it.warranty === w.id ? " selected" : ""}>Warranty ${w.no}: ${esc(w.label)}${w.id === "bat" ? " (battery / charger)" : ""}</option>`).join("")}
+      ${C.WARRANTIES.map((w) => { const a = on.find((x) => x.id === w.id);
+        return `<option value="${w.id}"${it.warranty === w.id ? " selected" : ""}>${a ? `Warranty ${a.no}: ` : ""}${esc(w.label)}${w.id === "bat" ? " (battery / charger)" : ""}</option>`; }).join("")}
     </select></div>`;
+  }
+
+  // Chosen on an item: tick it. And the one it had, if no item has it any
+  // more, is unticked - a slip of the thumb must not print a warranty.
+  function chooseWarranty(it, id) {
+    const t = sq.doc.terms, was = it.warranty;
+    it.warranty = id;
+    t.warranties = C.WARRANTY_IDS.filter((x) => (x === id || t.warranties.includes(x)) && !(x === was && x !== id && !itemsWith(x)));
   }
 
   async function tickWarranty(id, on) {
@@ -295,13 +310,16 @@
 
   function termsHtml() {
     const t = sq.doc.terms;
-    return `<div class="sq-sec"><h3>Other terms</h3>
+    const pay = t.pay;
+    return fold("t", "Other terms", [pay, `valid ${t.validDays} days`, t.delivery].filter(Boolean).join(" · "), `
+      <div class="field sq-pay"><label>Payment</label><select data-t="pay">
+        ${(C.PAY_TERMS.includes(pay) ? [] : [pay]).concat(C.PAY_TERMS).map((p) => `<option value="${at(p)}"${p === pay ? " selected" : ""}>${esc(p)}</option>`).join("")}
+      </select></div>
       <div class="sq-grid3">
         <div class="field"><label>Valid for (days)</label><input data-t="validDays" type="number" min="1" max="365" value="${at(t.validDays)}" /></div>
         <div class="field"><label>Delivery</label><input type="text" data-t="delivery" value="${at(t.delivery)}" /></div>
         <div class="field"><label>Lead time</label><input type="text" data-t="lead" value="${at(t.lead)}" /></div>
-      </div>
-    </div>`;
+      </div>`);
   }
 
   function totals() {
@@ -365,9 +383,9 @@
     if (el.dataset.i) {
       const row = el.closest(".sq-item");
       const it = d.groups[Number(row.dataset.gi)].items[Number(row.dataset.ii)];
+      if (el.dataset.i === "warranty") { chooseWarranty(it, val); render(); return changed(); }
       it[el.dataset.i] = val;
-      // The tag and the amount change; or how many items a warranty is on.
-      if (el.dataset.i === "kind" || el.dataset.i === "warranty") render();
+      if (el.dataset.i === "kind") render();     // the tag and the amount change
       if (el.dataset.i === "price") {
         const f = el.closest(".field"), none = it.kind !== "free" && !(Number(val) > 0);
         f.classList.toggle("sq-noprice", none);
@@ -377,11 +395,14 @@
     }
     if (el.dataset.t) {
       d.terms[el.dataset.t] = val;
+      if (el.dataset.t === "pay") render();       // the folded heading says it
       return changed();
     }
   }
   $("sq-body").addEventListener("input", onEdit);
   $("sq-body").addEventListener("change", onEdit);
+  // Kept open or shut across a redraw. ("toggle" does not bubble.)
+  $("sq-body").addEventListener("toggle", (e) => { const k = e.target.dataset.fold; if (k) sq.fold[k] = e.target.open; }, true);
 
   // ---- Buttons -------------------------------------------------------------
 
@@ -394,7 +415,18 @@
     const row = b.closest(".sq-item");
     const ii = row ? Number(row.dataset.ii) : -1;
 
-    if (b.dataset.tpl) { d.template = b.dataset.tpl; render(); return changed(); }
+    if (b.dataset.tpl) {
+      if (b.dataset.tpl === d.template) return;
+      // Individual is one list, so packages run together into it.
+      if (b.dataset.tpl === "individual") {
+        const named = d.groups.filter((g) => g.items.length || g.title.trim());
+        if ((named.length > 1 || named.some((g) => g.title.trim())) && !(await confirmAction({ title: "Change to individual items?",
+          sub: "The items stay, in one list. The package names and grouping go.", ok: "Change" }))) return;
+        d.groups = [{ title: "", items: d.groups.flatMap((g) => g.items) }];
+        sq.adding = -1; sq.open = {};
+      }
+      d.template = b.dataset.tpl; render(); return changed();
+    }
     if ("pickCash" in b.dataset) return pickCustomer(C.CASH_SALES.code, C.CASH_SALES.name, b.dataset.pickCash);
     if (b.dataset.pickCust) return pickCustomer(b.dataset.pickCust, b.dataset.name);
     if (b.dataset.pickItem) return addItem(gi, b.dataset.pickItem);
@@ -406,7 +438,7 @@
       case "add-group": d.groups.push({ title: "", items: [] }); sq.adding = d.groups.length - 1; render(); changed(); break;
       case "del-group": {
         const g = d.groups[gi];
-        if (g.items.length && !(await confirmAction({ title: `Remove ${groupWord().toLowerCase()} ${gi + 1}?`, sub: `${g.items.length} item(s) in it go too.`, ok: "Remove" }))) return;
+        if (g.items.length && !(await confirmAction({ title: `Remove package ${gi + 1}?`, sub: `${g.items.length} item(s) in it go too.`, ok: "Remove" }))) return;
         d.groups.splice(gi, 1); sq.adding = -1; sq.open = {}; render(); changed(); break;
       }
       case "del-item": d.groups[gi].items.splice(ii, 1); sq.open = {}; render(); changed(); break;

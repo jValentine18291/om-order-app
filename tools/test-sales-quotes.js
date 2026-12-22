@@ -57,7 +57,7 @@ const INDIVIDUAL = { template: "individual", groups: [
   const i = C.quoteTotals(INDIVIDUAL);
   check("individual: one total, GST on it", [i.sub, i.gst, i.total], [1350, 121.5, 1471.5]);
   check("complimentary items worth, optional extras outside the total", [i.freeWorth, i.optional], [650, 660]);
-  check("numbered as OM's quotations are: 1, 1A, 1B", C.numbering(INDIVIDUAL), [["1", "1A", "1B"], ["2", "2A"]]);
+  check("individual items numbered line by line", C.numbering({ template: "individual", groups: [{ items: [{}, {}, {}] }] }), [["1", "2", "3"]]);
   check("packages numbered straight through", C.numbering(PACKAGES), [["1", "2", "3"], ["4", "5", "6"]]);
   // John, 22 Dec 2026: sales tick the warranties, then choose one per item.
   const W = (warranties) => ({ terms: { warranties } });
@@ -92,6 +92,10 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("numbers are numbers, money to the cent, code trimmed", [it.qty, it.price, it.code], [2, 12.35, "SHUQ 1"]);
   check("an unknown kind falls back; a warranty not ticked is dropped", [it.kind, it.warranty], ["item", ""]);
   check("notes are capped", it.notes.length, 1500);
+  const flat = quotes.cleanDoc({ template: "individual", groups: [{ title: "Set A", items: [{ code: "A" }, { code: "B" }] }, { title: "Set B", items: [{ code: "C" }] }] });
+  check("individual is one list with no names; earlier sets run together in order",
+    [flat.groups.length, flat.groups[0].title, flat.groups[0].items.map((x) => x.code)], [1, "", ["A", "B", "C"]]);
+  check("packages keep their names and grouping", quotes.cleanDoc(PACKAGES).groups.map((g) => [g.title, g.items.length]), [["120iB set", 3], ["525iB set", 3]]);
   check("a new quotation gets OM's standard terms",
     [q1.doc.terms.warranties, q1.doc.terms.pay, q1.doc.terms.validDays, q1.doc.terms.delivery, q1.doc.terms.lead],
     [[], "C.O.D.", 30, "Ex-Singapore", "As above"]);
@@ -210,6 +214,12 @@ const INDIVIDUAL = { template: "individual", groups: [
     .test(fs.readFileSync(path.join(root, "frontend", "quote-print.css"), "utf8")), true);
   h = await print({ ...doc([], [""]), customer: { code: "C0112", name: "CASH SALES", cash: 'Tan "Bob" & Sons', addr: ["1 Road", ""] } });
   check("printed as Cash Sales with the name, and safely", [/cust-name">CASH SALES - Tan &quot;Bob&quot; &amp; Sons</.test(h), /cust-addr">1 Road</.test(h)], [true, true]);
+  h = await print({ groups: [{ title: "Old name", items: [{ code: "A", name: "Mower", qty: 1, price: 5, notes: "Ex-stock" }, { code: "B", name: "Gasket", qty: 2, price: 1 }] }] });
+  check("individual prints as plain lines: numbers, remarks, no ITEM headings or names",
+    [[...h.matchAll(/class="it-no">(\w+)</g)].map((m) => m[1]), /it-info">Ex-stock</.test(h), /pkg-head|ITEM \d|Old name/.test(h), /<span>Subtotal<\/span>/.test(h)],
+    [["1", "2"], true, false, true]);
+  h = await print(PACKAGES);
+  check("packages still print their names and totals", [(h.match(/class="pkg-no">PACKAGE/g) || []).length, /pkg-name">120iB set</.test(h), (h.match(/pkg-foot"/g) || []).length], [2, true, 2]);
   h = await print(doc([], ["", ""]));
   check("spare parts only: no tags, no warranty section, no empty heading", [tagsOf(h), blocks(h), /<h2>Warranty/.test(h)], [[], [], false]);
 

@@ -58,22 +58,30 @@
       </tr>`;
   }
 
+  // Individual items: one table, line after line, no headings. The columns'
+  // names are in a thead, so a list over a page long repeats them.
+  function flatList(doc, g, nums) {
+    return `
+      <div class="pkg tall"><table class="items"><thead>${TH}</thead><tbody>${
+        g.items.map((it, ii) => itemRow(it, nums[ii], C.warrantyOf(doc, it))).join("")}</tbody></table></div>`;
+  }
+
+  // One package. (Individual quotations are flatList, above.)
   function groupCard(doc, g, gi, nums, t) {
-    const pk = doc.template === "packages";
     // A group of only complimentary and optional items is not a thing to buy
     // on its own: no price on it, and called what it is.
     const extras = g.items.length && g.items.every((i) => i.kind !== "item");
-    const label = extras ? "EXTRAS" : pk ? `PACKAGE ${gi + 1}` : `ITEM ${gi + 1}`;
+    const label = extras ? "EXTRAS" : `PACKAGE ${gi + 1}`;
     const rows = g.items.map((it, ii) => itemRow(it, nums[ii], C.warrantyOf(doc, it))).join("");
-    const foot = pk ? `
+    const foot = `
       <div class="pkg-foot">${t.saving + t.freeWorth ? `<span class="save-pill">You save S$ ${money(t.saving + t.freeWorth)}${t.freeWorth ? " incl. complimentary items" : " off list price"}</span>` : "<span></span>"}
         <div class="sums"><span>Package S$ <b>${money(t.sub)}</b></span><span>GST 9% S$ <b>${money(t.gst)}</b></span>
         <span class="grand">Total S$ ${money(t.total)}</span></div>
-      </div>` : "";
+      </div>`;
     return `
       <div class="pkg${g.items.length > 7 ? " tall" : ""}">
         <div class="pkg-head"><span class="pkg-no">${label}</span><span class="pkg-name">${E(g.title || (g.items[0] && g.items[0].name) || "")}</span>
-          ${extras ? "" : `<span class="amt">S$ ${money(t.sub)}<small>${pk ? "before GST" : g.items.length > 1 ? "set price, before GST" : "before GST"}</small></span>`}</div>
+          ${extras ? "" : `<span class="amt">S$ ${money(t.sub)}<small>before GST</small></span>`}</div>
         <table class="items">${TH}${rows}</table>${foot}
       </div>`;
   }
@@ -101,12 +109,11 @@
 
   function totalsBlock(doc, tot) {
     if (doc.template === "packages") return `<div class="totals-wrap" style="grid-template-columns:1fr">${SERVICES}</div>`;
-    const sets = doc.groups.filter((g) => g.items.some((i) => i.kind === "item")).length;
     return `
       <div class="totals-wrap">
         ${SERVICES}
         <div class="totals">
-          <div class="row"><span>Item${sets > 1 ? "s 1-" + sets : " 1"}</span><b>S$ ${money(tot.sub)}</b></div>
+          <div class="row"><span>Subtotal</span><b>S$ ${money(tot.sub)}</b></div>
           <div class="row"><span>GST 9%</span><b>S$ ${money(tot.gst)}</b></div>
           ${tot.saving ? `<div class="row saving"><span>You save</span><span>S$ ${money(tot.saving)}</span></div>` : ""}
           ${tot.freeWorth ? `<div class="row saving"><span>Complimentary items worth</span><span>S$ ${money(tot.freeWorth)}</span></div>` : ""}
@@ -170,7 +177,7 @@
     document.title = `${qno} ${C.customerName(c)}`.trim();
 
     const body = doc.groups.filter((g) => g.items.length)
-      .map((g) => { const gi = doc.groups.indexOf(g); return groupCard(doc, g, gi, nums[gi], tot.groups[gi]); }).join("");
+      .map((g) => { const gi = doc.groups.indexOf(g); return doc.template === "packages" ? groupCard(doc, g, gi, nums[gi], tot.groups[gi]) : flatList(doc, g, nums[gi]); }).join("");
 
     document.getElementById("sheet").innerHTML = `
       <div class="lh">
