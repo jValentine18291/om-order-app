@@ -37,12 +37,14 @@ const money = calc.money;
 // sales agent on it. From its Users and SalesAgent tables, 21 Dec 2026.
 // Shirley has a login and no agent - "Shirley uses her own" (John). Uncle
 // Khoon has neither, and does not make quotations.
+// John works under Iris's login "throughout" (22 Dec 2026), not his own SALES06:
+// 58 of his 61 quotations this year are PUR01 with himself as the sales agent.
 const PEOPLE = {
   "Carmen":    { user: "SALES01", agent: "Carmen" },
   "Chiu Yan":  { user: "SALES02", agent: "Chiu Yan" },
   "Chan Sing": { user: "SALES04", agent: "Chan Sing" },
   "Kee Seng":  { user: "SALES05", agent: "Kee Seng" },
-  "John":      { user: "SALES06", agent: "John" },
+  "John":      { user: "PUR01",   agent: "John" },
   "Iris":      { user: "PUR01",   agent: "Iris" },
   "Shirley":   { user: "ACC01",   agent: "" },
 };

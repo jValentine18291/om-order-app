@@ -57,7 +57,7 @@ const say = (r) => [r.Numbering || "", r.ItemCode || "", r.Description || "", ..
     "3|SHUQ 967091901|SHUQ 967091901|305|27.45", "||Max. Runtime per pc: 40 mins", "||(Std List Price: $325)", "||(Ex-stock available)", "||- Refer to warranty 2", "||SubTotal|820|73.8"]);
   check("numbered 16, 32, 48", r.rows.slice(0, 3).map((x) => x.Seq), [16, 32, 48]);
   check("warranties in AutoCount's fields, battery in its own", [r.header.UDF_Warranty.slice(0, 14), r.header.UDF_Warranty2, r.header.UDF_Warranty3.slice(0, 14)], ["1. Six (06) mo", null, "2. Lithium-Ion"]);
-  check("John's agent and login; valid 30 days", [r.header.SalesAgent, r.header.CreatedUserID, r.header.UDF_QValidity, r.header.UDF_ValidDate.getDate()], ["John", "SALES06", "30 Days", 21]);
+  check("John's agent, under Iris's login as he works; valid 30 days", [r.header.SalesAgent, r.header.CreatedUserID, r.header.UDF_QValidity, r.header.UDF_ValidDate.getDate()], ["John", "PUR01", "30 Days", 21]);
 
   console.log("\n-- the number --");
   check("AutoCount's counter says 29 and 28 is the last one used", r.number, { docNo: "QT-2612-029", counter: 29, highest: 28, next: 30 });
