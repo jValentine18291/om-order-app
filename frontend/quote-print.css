@@ -53,7 +53,10 @@ body {
 .band { height: 1.6mm; background: linear-gradient(90deg, var(--navy) 0 72%, var(--orange) 72% 100%); margin: 3mm 0 4mm; border-radius: 1mm; }
 
 /* ---- Customer / details ---- */
-.parties { display: grid; grid-template-columns: 1.35fr 1fr; gap: 5mm; }
+/* minmax(0,...): a long line in one card must wrap, never widen the page. Four
+   emails run together (Prince's, 22 Dec 2026) pushed the details off it. */
+.parties { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 5mm; }
+.parties .card, .cust-attn span, .it-name, .it-info, .pkg-name { overflow-wrap: anywhere; min-width: 0; }
 .card { border: 1px solid var(--line); border-radius: 2.5mm; padding: 3.2mm 4mm; }
 .card .lab { font-size: 7pt; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-3); font-weight: 700; margin-bottom: 1.2mm; }
 .cust-name { font-size: 11pt; font-weight: 800; color: var(--navy); }
@@ -156,6 +159,7 @@ tr.opt td { background: #fffaf5; }
 .services li::before { content: "\2713"; position: absolute; left: 0; color: var(--orange); font-weight: 800; }
 
 /* ---- Warranty / terms / sign-off ---- */
+.warranties { break-inside: avoid; }   /* the heading and all of them, on one page */
 .war-block { border-left: 1.2mm solid var(--navy); padding: 1mm 0 1mm 4mm; margin-bottom: 3mm; }
 .war-block .h { font-weight: 800; color: var(--navy); }
 .war-block .h span { font-weight: 400; color: var(--ink-3); font-size: 8pt; margin-left: 1.5mm; }

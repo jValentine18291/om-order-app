@@ -31,11 +31,6 @@ function register(app, { query: q } = {}) {
     catch (e) { fail(res, e, "list"); }
   });
 
-  // What a new quotation starts with: the standard terms.
-  app.get("/api/sales-quotes/standard", (_req, res) => {
-    res.json({ terms: quotes.standardTerms(), warranty1: quotes.WARRANTY_1, warranty2: quotes.WARRANTY_2 });
-  });
-
   app.get("/api/sales-quotes/:id(\\d+)", (req, res) => {
     const q = quotes.get(req.params.id);
     if (!q) return res.status(404).json({ error: "That quotation no longer exists." });

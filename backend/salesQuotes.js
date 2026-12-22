@@ -28,25 +28,31 @@ db.exec(`
   );
 `);
 
-// OM's standard terms - what the team put on most of its 698 quotations in
-// 2026 (read from AutoCount, 21 Dec 2026), as John agreed. Every quotation
-// starts with these and any of it can be changed on that quotation.
-const WARRANTY_1 = {
-  six: "Six (06) months limited warranty (commercial use) from date of purchase by original purchaser against manufacturer's defect in materials and workmanship. (Except for common expendable and wear & tear components; pickup & delivery charges; or repairs arising due to use of incompatible parts, accessories or supplies, such as gasoline, oil or lubricants.)",
-  year: "One (1) year limited warranty (Commercial use) from date of purchase by original purchaser against manufacturer's defect in materials and workmanship. (Except for common expendable and wear & tear components; pickup & delivery charges; or repairs arising due to use of incompatible parts, accessories or supplies, such as gasoline, oil, 3rd party spare parts.)",
-};
-const WARRANTY_2 = "Lithium-Ion Batteries / Charger - One (01) Year limited warranty or 400 full charging cycles (Commercial Use) from date of purchase by original purchaser against manufacturer's defect in materials and workmanship.";
-
-function standardTerms(payTerm) {
+// What a new quotation starts with (John, 21-22 Dec 2026). The warranties and
+// the payment terms to choose from are in quote-calc.js, shared with the
+// screens. None is ticked to begin with: a quotation of spare parts has none.
+function standardTerms() {
   return {
-    w1: WARRANTY_1.six,
-    w2: WARRANTY_2,
-    w2on: "auto",          // printed when a battery or charger is on it
+    warranties: [],
     validDays: 30,
-    pay: payTerm || "C.O.D.",
+    pay: "C.O.D.",
     delivery: "Ex-Singapore",
     lead: "As above",
   };
+}
+
+// Drafts from the first day (21-22 Dec 2026) held one unit wording, a battery
+// wording and 0/1/2 on each item. The same choices, in today's shape.
+function fromFirstShape(d) {
+  const t = (d && d.terms) || {};
+  if (Array.isArray(t.warranties)) return d;
+  const unit = /^\s*(1\.\s*)?One \(1\)/i.test(String(t.w1 || "")) ? "y1" : "m6";
+  const id = (w) => (Number(w) === 1 ? unit : Number(w) === 2 ? "bat" : "");
+  const groups = (Array.isArray(d.groups) ? d.groups : []).map((g) => ({
+    ...g, items: (Array.isArray(g && g.items) ? g.items : []).map((it) => ({ ...it, warranty: id(it && it.warranty) })) }));
+  const used = groups.flatMap((g) => g.items.map((it) => it.warranty)).filter(Boolean);
+  if (t.w2on === "on") used.push("bat");
+  return { ...d, groups, terms: { ...t, warranties: used } };
 }
 
 // ---- Keeping what is stored sensible ---------------------------------------
@@ -60,7 +66,7 @@ const num = (v, min = 0, max = 1e7) => {
 };
 const KINDS = ["item", "free", "optional"];
 
-function cleanItem(it) {
+function cleanItem(it, ticked) {
   it = it || {};
   return {
     code: str(it.code, 60).trim(),
@@ -70,7 +76,9 @@ function cleanItem(it) {
     price: calc.money(num(it.price)),
     list: calc.money(num(it.list)),
     kind: KINDS.includes(it.kind) ? it.kind : "item",
-    warranty: [0, 1, 2].includes(Number(it.warranty)) ? Number(it.warranty) : 0,
+    // One of the quotation's ticked warranties, or "" - which most spare parts
+    // are, and which prints nothing.
+    warranty: ticked.includes(it.warranty) ? it.warranty : "",
     // "auto" = "In stock" when AutoCount has some; "" = say nothing;
     // anything else is printed as typed ("In stock: 1 unit - subject to prior sales").
     stock: str(it.stock == null ? "auto" : it.stock, 120),
@@ -81,10 +89,11 @@ function cleanItem(it) {
 }
 
 function cleanDoc(d) {
-  d = d || {};
+  d = fromFirstShape(d || {});
   const c = d.customer || {};
   const t = d.terms || {};
   const std = standardTerms();
+  const ticked = calc.WARRANTY_IDS.filter((id) => t.warranties.includes(id));
   return {
     template: d.template === "packages" ? "packages" : "individual",
     customer: {
@@ -97,14 +106,12 @@ function cleanDoc(d) {
     },
     groups: (Array.isArray(d.groups) ? d.groups : []).slice(0, 40).map((g) => ({
       title: str(g && g.title, 200),
-      items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 60).map(cleanItem),
+      items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 60).map((it) => cleanItem(it, ticked)),
     })),
     terms: {
-      w1: str(t.w1 == null ? std.w1 : t.w1, 1500),
-      w2: str(t.w2 == null ? std.w2 : t.w2, 1500),
-      w2on: ["auto", "on", "off"].includes(t.w2on) ? t.w2on : "auto",
+      warranties: ticked,
       validDays: Math.round(num(t.validDays == null ? 30 : t.validDays, 1, 365)),
-      pay: str(t.pay == null ? std.pay : t.pay, 120),
+      pay: calc.payTerm(str(t.pay == null ? std.pay : t.pay, 120)) || std.pay,
       delivery: str(t.delivery == null ? std.delivery : t.delivery, 120),
       lead: str(t.lead == null ? std.lead : t.lead, 120),
     },
@@ -120,8 +127,8 @@ function summaryOf(doc) {
 function row(r) {
   if (!r) return null;
   let doc;
-  try { doc = JSON.parse(r.doc); } catch (_) { doc = cleanDoc({}); }
-  return { ...r, doc };
+  try { doc = JSON.parse(r.doc); } catch (_) { doc = {}; }
+  return { ...r, doc: cleanDoc(doc) };     // an older draft is read in today's shape
 }
 
 function create({ doc, by }) {
@@ -167,4 +174,4 @@ function remove(id) {
   return { ok: true };
 }
 
-module.exports = { create, get, list, save, remove, cleanDoc, standardTerms, WARRANTY_1, WARRANTY_2 };
+module.exports = { create, get, list, save, remove, cleanDoc, standardTerms };

@@ -4156,3 +4156,17 @@ details.vs-machine[open] > summary.vs-machine-name {
 .sq-del { color: #A32D2D; }
 .sq-grid3.sq-money { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr); }
 .sq-noprice label { color: #A32D2D; font-weight: 700; } .sq-noprice input { border-color: #E24B4A; background: #FCEBEB; }
+
+/* Warranties ticked on a quotation (22 Dec 2026). */
+.sq-w-hint { margin: 0 0 6px; }
+.sq-w { border-top: 1px solid var(--border); padding: 8px 0; font-size: .88rem; }
+.sq-w label { display: flex; align-items: center; gap: 10px; min-height: 30px; cursor: pointer; }
+.sq-w label > span:nth-of-type(1) { flex: 1; min-width: 0; }
+.sq-w input { width: 21px; height: 21px; flex: none; margin: 0; accent-color: #8c2f52; }
+.sq-w-on { color: var(--ink-faint); font-size: .8rem; }
+.sq-w-no { background: #E6F1FB; color: #0C447C; }
+.sq-w-sub { font-size: .76rem; color: var(--ink-soft); margin-left: 31px; }
+.sq-w details { margin-left: 31px; font-size: .78rem; color: var(--ink-soft); }
+.sq-w summary { cursor: pointer; color: var(--primary); padding: 3px 0; }
+.sq-w details p { margin: 2px 0 0; line-height: 1.45; }
+.sq-pay { margin-top: 8px; }

@@ -12,7 +12,6 @@
   const money = (n) => (Number(n) || 0).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtDate = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-  const WTAG = { 1: "Warranty 1", 2: "Warranty 2: 1 year / 400 cycles" };
   const SERVICES = `
     <div class="services">
       <h2>After-sales services</h2>
@@ -29,18 +28,18 @@
     return `<div class="ph-box"><img src="/api/item-image/${encodeURIComponent(code)}" alt="" onerror="this.classList.add('gone')"></div>`;
   }
 
-  function tags(it) {
+  function tags(it, w) {
     const t = [];
     const stock = String(it.stock == null ? "auto" : it.stock).trim();
     if (stock.toLowerCase() === "auto") { if (Number(it.bal) > 0) t.push(`<span class="tag stock">In stock</span>`); }
     else if (stock) t.push(`<span class="tag ${/^in stock$/i.test(stock) ? "stock" : "low"}">${E(stock)}</span>`);
-    if (it.warranty) t.push(`<span class="tag war">${WTAG[it.warranty]}</span>`);
+    if (w) t.push(`<span class="tag war">Warranty ${w.no}: ${E(w.label)}</span>`);
     if (it.kind === "free") t.push(`<span class="tag free">Complimentary</span>`);
     if (it.kind === "optional") t.push(`<span class="tag opt">Optional - not in the total</span>`);
     return t.length ? `<div class="tags">${t.join("")}</div>` : "";
   }
 
-  function itemRow(it, no) {
+  function itemRow(it, no, w) {
     const info = String(it.notes || "").split("\n").map((s) => s.trim()).filter(Boolean)
       .map((s) => `<div class="it-info">${E(s)}</div>`).join("");
     const qty = Number(it.qty) || 0;
@@ -52,7 +51,7 @@
       <tr class="${it.kind === "free" ? "free" : it.kind === "optional" ? "opt" : ""}">
         <td class="ph">${photo(it.code)}</td>
         <td><div class="it-name"><span class="it-no">${E(no)}</span>${E(it.name)}</div>
-            <div class="it-pn">${E(it.code)}</div>${info}${tags(it)}</td>
+            <div class="it-pn">${E(it.code)}</div>${info}${tags(it, w)}</td>
         <td class="n qty">${qty} ${E(it.uom)}</td>
         <td class="n">${was}<span class="price">${money(it.price)}</span></td>
         <td class="n">${amount}</td>
@@ -65,7 +64,7 @@
     // on its own: no price on it, and called what it is.
     const extras = g.items.length && g.items.every((i) => i.kind !== "item");
     const label = extras ? "EXTRAS" : pk ? `PACKAGE ${gi + 1}` : `ITEM ${gi + 1}`;
-    const rows = g.items.map((it, ii) => itemRow(it, nums[ii])).join("");
+    const rows = g.items.map((it, ii) => itemRow(it, nums[ii], C.warrantyOf(doc, it))).join("");
     const foot = pk ? `
       <div class="pkg-foot">${t.saving + t.freeWorth ? `<span class="save-pill">You save S$ ${money(t.saving + t.freeWorth)}${t.freeWorth ? " incl. complimentary items" : " off list price"}</span>` : "<span></span>"}
         <div class="sums"><span>Package S$ <b>${money(t.sub)}</b></span><span>GST 9% S$ <b>${money(t.gst)}</b></span>
@@ -119,16 +118,12 @@
 
   function closing(doc, q, valid) {
     const t = doc.terms;
-    const items = doc.groups.flatMap((g) => g.items);
-    const hasW2 = t.w2on === "on" || (t.w2on !== "off" && items.some((i) => i.warranty === 2 || C.warrantyFor(i.code, i.name) === 2));
-    const w1 = String(t.w1 || "").replace(/^1\.\s*/, "");
-    const w2 = String(t.w2 || "").replace(/^2\.\s*/, "");
+    const wars = C.activeWarranties(doc);
     const by = q.created_by || "";
     return `
       <div class="closing">
-      <h2>Warranty</h2>
-      ${w1 ? `<div class="war-block"><div class="h">Warranty 1 <span>Machines</span></div><p>${E(w1)}</p></div>` : ""}
-      ${hasW2 && w2 ? `<div class="war-block"><div class="h">Warranty 2 <span>Lithium-ion batteries &amp; chargers</span></div><p>${E(w2)}</p></div>` : ""}
+      ${wars.length ? `<div class="warranties"><h2>Warranty</h2>
+      ${wars.map((w) => `<div class="war-block"><div class="h">Warranty ${w.no} <span>${E(w.on)} - ${E(w.label)}</span></div><p>${E(w.text)}</p></div>`).join("")}</div>` : ""}
       <div class="terms">
         <div><div class="k">Payment</div><div class="v">${E(t.pay)}</div></div>
         <div><div class="k">Delivery</div><div class="v">${E(t.delivery)}<small>Free delivery for orders &ge; S$200 nett</small></div></div>
@@ -162,7 +157,7 @@
     const date = new Date();
     const valid = new Date(date.getTime() + (Number(doc.terms.validDays) || 30) * 86400000);
     const c = doc.customer;
-    const attn = [c.attn && `<span><b>Attn</b>${E(c.attn)}</span>`, c.tel && `<span><b>Tel</b>${E(c.tel)}</span>`, c.email && `<span><b>Email</b>${E(c.email)}</span>`].filter(Boolean).join("");
+    const attn = [c.attn && `<span><b>Attn</b>${E(c.attn)}</span>`, c.tel && `<span><b>Tel</b>${E(c.tel)}</span>`, c.email && `<span><b>Email</b>${E(String(c.email).split(/\s*[;,]\s*/).filter(Boolean).join("; "))}</span>`].filter(Boolean).join("");
 
     // The footer and, from page 2, a running header - in the page margins, so
     // they land on every page however the content breaks.

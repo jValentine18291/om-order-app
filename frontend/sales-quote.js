@@ -25,7 +25,6 @@
     adding: -1,          // the group whose "add a unit or part" box is open
     open: {},            // "gi.ii" -> the item's extra fields are showing
     hints: {},           // code -> what it was last quoted at
-    std: null,           // the standard terms, from the server
   };
 
   const groupWord = () => (sq.doc.template === "packages" ? "Package" : "Item");
@@ -58,19 +57,13 @@
     if (b) sqOpen(Number(b.dataset.sq));
   });
 
-  async function standard() {
-    if (!sq.std) sq.std = await api("/api/sales-quotes/standard");
-    return sq.std;
-  }
-
   // ---- Starting and opening -----------------------------------------------
 
   window.sqNew = async function () {
     try {
-      await standard();
       const q = await api("/api/sales-quotes", {
         method: "POST", headers: hdrs(),
-        body: JSON.stringify({ doc: { template: "individual", groups: [{ title: "", items: [] }] } }),
+        body: JSON.stringify({ doc: { template: "individual", terms: { warranties: [] }, groups: [{ title: "", items: [] }] } }),
       });
       load(q);
       sq.adding = 0;
@@ -82,7 +75,6 @@
 
   async function sqOpen(id) {
     try {
-      await standard();
       load(await api(`/api/sales-quotes/${id}`));
       sq.adding = -1;
       showScreen("sq");
@@ -139,6 +131,7 @@
       <p class="nsm-hint sq-tpl-hint">${d.template === "packages"
         ? "Each package is priced on its own, with its saving - the customer picks one. No grand total."
         : "Each item is one machine or set (the machine, then its battery and charger). They add up to one total."}</p>
+      ${warrantyHtml()}
       ${d.groups.map((g, gi) => groupHtml(g, gi, nums[gi])).join("")}
       <button type="button" class="btn-secondary sq-addgroup" data-act="add-group">+ Add another ${groupWord().toLowerCase()}</button>
       <div class="sq-sec"><h3>Totals</h3><div id="sq-totals"></div></div>
@@ -210,9 +203,10 @@
         <div class="field${it.kind !== "free" && !(Number(it.price) > 0) ? " sq-noprice" : ""}"><label>${it.kind !== "free" && !(Number(it.price) > 0) ? "No price yet" : "Unit price S$"}</label><input data-i="price" type="number" inputmode="decimal" min="0" step="0.01" value="${at(it.price || "")}" placeholder="0.00" /></div>
         <div class="field"><label>Amount</label><div class="sq-amt" data-amt="${key}">${it.kind === "free" ? "FREE" : money(C.lineAmount(it))}</div></div>
       </div>
+      ${itemWarrantyHtml(it)}
       <div class="field"><label>Notes - each line prints under the item</label>
         <textarea data-i="notes" rows="2" placeholder="e.g. Max. runtime 40 mins&#10;Includes 1x BLi10 battery">${esc(it.notes)}</textarea></div>
-      <button type="button" class="sq-link" data-act="more">${more ? "Fewer details" : "List price, complimentary or optional, warranty, stock"}</button>
+      <button type="button" class="sq-link" data-act="more">${more ? "Fewer details" : "List price, complimentary or optional, stock"}</button>
       ${more ? `<div class="sq-more">
         <div class="sq-grid3">
           <div class="field"><label>List price S$ (shows the saving)</label><input data-i="list" type="number" inputmode="decimal" min="0" step="0.01" value="${at(it.list || "")}" placeholder="none" /></div>
@@ -220,10 +214,6 @@
             <option value="item"${it.kind === "item" ? " selected" : ""}>In the price</option>
             <option value="free"${it.kind === "free" ? " selected" : ""}>Complimentary (free)</option>
             <option value="optional"${it.kind === "optional" ? " selected" : ""}>Optional add-on</option></select></div>
-          <div class="field"><label>Warranty</label><select data-i="warranty">
-            <option value="0"${it.warranty === 0 ? " selected" : ""}>Not shown</option>
-            <option value="1"${it.warranty === 1 ? " selected" : ""}>Warranty 1 (machine)</option>
-            <option value="2"${it.warranty === 2 ? " selected" : ""}>Warranty 2 (battery / charger)</option></select></div>
         </div>
         <div class="field"><label>Stock line - "auto" says In stock when AutoCount has some; blank says nothing</label>
           <input data-i="stock" value="${at(it.stock)}" placeholder="e.g. In stock: 1 unit - subject to prior sales" /></div>
@@ -239,26 +229,69 @@
     </div>`;
   }
 
+  // ---- Warranties and payment (John, 22 Dec 2026) --------------------------
+  // Above the items, because they are chosen first: tick the warranties this
+  // quotation has, then each item offers just those.
+  const itemsWith = (id) => sq.doc.groups.flatMap((g) => g.items).filter((it) => it.warranty === id).length;
+
+  function warrantyHtml() {
+    const on = C.activeWarranties(sq.doc);
+    const pay = sq.doc.terms.pay;
+    return `<div class="sq-sec"><h3>Warranties on this quotation</h3>
+      <p class="nsm-hint sq-w-hint">Tick the ones that apply, then choose one on each item. An item without one prints nothing.</p>
+      ${C.WARRANTIES.map((w) => {
+        const a = on.find((x) => x.id === w.id), n = itemsWith(w.id);
+        return `<div class="sq-w">
+          <label><input type="checkbox" data-w="${w.id}"${a ? " checked" : ""} />
+            <span><strong>${esc(w.label)}</strong> <span class="sq-w-on">${esc(w.on)}</span></span>
+            ${a ? `<span class="sq-pill sq-w-no">Warranty ${a.no}</span>` : ""}</label>
+          ${a ? `<div class="sq-w-sub">${n ? `On ${n} item${n === 1 ? "" : "s"}` : "Not on any item yet"}</div>` : ""}
+          <details><summary>Wording</summary><p>${esc(w.text)}</p></details></div>`;
+      }).join("")}
+      <div class="field sq-pay"><label>Payment</label><select data-t="pay">
+        ${(C.PAY_TERMS.includes(pay) ? [] : [pay]).concat(C.PAY_TERMS).map((p) => `<option value="${at(p)}"${p === pay ? " selected" : ""}>${esc(p)}</option>`).join("")}
+      </select></div>
+    </div>`;
+  }
+
+  function itemWarrantyHtml(it) {
+    const on = C.activeWarranties(sq.doc);
+    if (!on.length) return "";
+    return `<div class="field"><label>Warranty</label><select data-i="warranty">
+      <option value="">No warranty</option>
+      ${on.map((w) => `<option value="${w.id}"${it.warranty === w.id ? " selected" : ""}>Warranty ${w.no}: ${esc(w.label)}${w.id === "bat" ? " (battery / charger)" : ""}</option>`).join("")}
+    </select></div>`;
+  }
+
+  async function tickWarranty(id, on) {
+    const t = sq.doc.terms, items = sq.doc.groups.flatMap((g) => g.items);
+    if (on) {
+      t.warranties = C.WARRANTY_IDS.filter((x) => x === id || t.warranties.includes(x));
+      // The battery one goes on the batteries and chargers already here. A
+      // unit's is never guessed.
+      if (id === "bat") {
+        const got = items.filter((it) => !it.warranty && C.isBattery(it.code, it.name));
+        got.forEach((it) => { it.warranty = "bat"; });
+        if (got.length) toast(`Put on ${got.length} battery or charger item${got.length === 1 ? "" : "s"}`, "ok");
+      }
+    } else {
+      const n = itemsWith(id), w = C.WARRANTIES.find((x) => x.id === id);
+      if (n && !(await confirmAction({ title: `Remove the ${w.label} warranty?`, sub: `${n} item${n === 1 ? "" : "s"} will have no warranty.`, ok: "Remove" }))) { render(); return; }
+      t.warranties = t.warranties.filter((x) => x !== id);
+      items.forEach((it) => { if (it.warranty === id) it.warranty = ""; });
+    }
+    render();
+    changed();
+  }
+
   function termsHtml() {
-    const t = sq.doc.terms, std = (sq.std && sq.std.warranty1) || {};
-    const w1 = t.w1 === std.six ? "six" : t.w1 === std.year ? "year" : "own";
-    return `<div class="sq-sec"><h3>Warranty and terms</h3>
-      <div class="field"><label>Warranty 1 (machines)</label>
-        <select data-t="w1pick"><option value="six"${w1 === "six" ? " selected" : ""}>Six months (standard)</option>
-          <option value="year"${w1 === "year" ? " selected" : ""}>One year</option>
-          <option value="own"${w1 === "own" ? " selected" : ""}>My own wording</option></select>
-        <textarea data-t="w1" rows="3">${esc(t.w1)}</textarea></div>
-      <div class="field"><label>Warranty 2 (lithium-ion batteries and chargers)</label>
-        <select data-t="w2on"><option value="auto"${t.w2on === "auto" ? " selected" : ""}>Print when a battery or charger is on it</option>
-          <option value="on"${t.w2on === "on" ? " selected" : ""}>Always print</option>
-          <option value="off"${t.w2on === "off" ? " selected" : ""}>Never print</option></select>
-        <textarea data-t="w2" rows="2">${esc(t.w2)}</textarea></div>
+    const t = sq.doc.terms;
+    return `<div class="sq-sec"><h3>Other terms</h3>
       <div class="sq-grid3">
         <div class="field"><label>Valid for (days)</label><input data-t="validDays" type="number" min="1" max="365" value="${at(t.validDays)}" /></div>
-        <div class="field"><label>Payment</label><input data-t="pay" value="${at(t.pay)}" /></div>
         <div class="field"><label>Delivery</label><input data-t="delivery" value="${at(t.delivery)}" /></div>
+        <div class="field"><label>Lead time</label><input data-t="lead" value="${at(t.lead)}" /></div>
       </div>
-      <div class="field"><label>Lead time</label><input data-t="lead" value="${at(t.lead)}" /></div>
     </div>`;
   }
 
@@ -304,14 +337,15 @@
 
   // ---- Typing --------------------------------------------------------------
 
-  const NUMERIC = ["qty", "price", "list", "warranty", "validDays"];
+  const NUMERIC = ["qty", "price", "list", "validDays"];
   // Text boxes report as they are typed; dropdowns once, when one is picked.
   function onEdit(e) {
     const el = e.target;
-    if ((el.tagName === "SELECT") !== (e.type === "change")) return;
+    if ((el.tagName === "SELECT" || el.type === "checkbox") !== (e.type === "change")) return;
     const d = sq.doc;
     if (el.id === "sq-cust-q") return custSearch(el.value);
     if (el.id === "sq-item-q") return itemSearch(el.value);
+    if (el.dataset.w) return tickWarranty(el.dataset.w, el.checked);
     const val = NUMERIC.includes(el.dataset.i || el.dataset.t) ? (el.value === "" ? 0 : Number(el.value)) : el.value;
     if (el.dataset.c) { d.customer[el.dataset.c] = val; return changed(); }
     if (el.dataset.g) { d.groups[Number(el.closest(".sq-group").dataset.gi)].title = val; return changed(); }
@@ -319,7 +353,8 @@
       const row = el.closest(".sq-item");
       const it = d.groups[Number(row.dataset.gi)].items[Number(row.dataset.ii)];
       it[el.dataset.i] = val;
-      if (el.dataset.i === "kind") { render(); }   // the tag and the amount change
+      // The tag and the amount change; or how many items a warranty is on.
+      if (el.dataset.i === "kind" || el.dataset.i === "warranty") render();
       if (el.dataset.i === "price") {
         const f = el.closest(".field"), none = it.kind !== "free" && !(Number(val) > 0);
         f.classList.toggle("sq-noprice", none);
@@ -328,17 +363,7 @@
       return changed();
     }
     if (el.dataset.t) {
-      if (el.dataset.t === "w1pick") {
-        const std = sq.std.warranty1;
-        if (el.value !== "own") d.terms.w1 = std[el.value];
-        render();
-        return changed();
-      }
       d.terms[el.dataset.t] = val;
-      if (el.dataset.t === "w1") {
-        const pick = document.querySelector('[data-t="w1pick"]');
-        if (pick) pick.value = val === sq.std.warranty1.six ? "six" : val === sq.std.warranty1.year ? "year" : "own";
-      }
       return changed();
     }
   }
@@ -416,7 +441,7 @@
       const c = await api(`/api/sales-quotes/debtor/${encodeURIComponent(acc)}`);
       d.customer = { code: acc, name: c.company || name, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "" };
       // The customer's own term, which is what most quotations say.
-      if (c.term) d.terms.pay = c.term;
+      if (c.term) d.terms.pay = C.payTerm(c.term);
     } catch (_) { /* the name alone will do */ }
     render();
     changed();
@@ -458,7 +483,9 @@
     sq.doc.groups[gi].items.push({
       code: f.code, name: f.name, uom: f.uom, qty: 1, price,
       list: (f.last && f.last.list) || 0, kind: "item",
-      warranty: C.warrantyFor(f.code, f.name), stock: "auto", notes: "",
+      // Suggested for a battery or charger only; a unit's is the salesperson's.
+      warranty: sq.doc.terms.warranties.includes("bat") && C.isBattery(f.code, f.name) ? "bat" : "",
+      stock: "auto", notes: "",
       bal: f.balance,
     });
     render();

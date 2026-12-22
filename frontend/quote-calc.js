@@ -86,17 +86,59 @@
     return out;
   }
 
-  // Lithium-ion batteries and chargers carry their own warranty (warranty 2).
-  // A guess for a new line - the salesperson can change it.
-  //
-  // A machine first: a "Battery Blower" is a U-coded unit and takes warranty 1
-  // (found on the first test print, 21 Dec 2026). Batteries and chargers are
-  // S-coded parts.
-  function warrantyFor(code, name) {
-    if (/^U/i.test(String(code || "").trim())) return 1;
-    if (/batter|charger|\bBLi\d|\bQC\d/i.test(`${code || ""} ${name || ""}`)) return 2;
-    return 0;
+  // THE WARRANTIES OM GIVES (John, 22 Dec 2026, from AutoCount's own lists).
+  // Sales tick the ones a quotation has, then choose one of those on each
+  // item. The app does not guess for a machine: ride-ons get a year where most
+  // machines get six months, and nothing in AutoCount says which. The wording
+  // is fixed - ticked, never typed. "Commerical" in AutoCount is spelled right
+  // here; otherwise it is AutoCount's, without the number, which is given in
+  // the order below to whichever are ticked.
+  const UNIT_REST = " from date of purchase by original purchaser against manufacturer's defect in materials and workmanship. (Except for common expendable and wear & tear components; pickup & delivery charges; or repairs arising due to use of incompatible parts, accessories or supplies, such as gasoline, oil";
+  const WARRANTIES = [
+    { id: "m6", label: "6 months", on: "Units", text: "Six (06) months limited warranty (commercial use)" + UNIT_REST + " or lubricants.)" },
+    { id: "y1", label: "1 year", on: "Units", text: "One (1) year limited warranty (Commercial use)" + UNIT_REST + ", 3rd party spare parts.)" },
+    { id: "y2", label: "2 years", on: "Units", text: "Two (2) years limited warranty (Commercial use)" + UNIT_REST + ", 3rd party spare parts.)" },
+    { id: "bat", label: "1 year / 400 cycles", on: "Lithium-ion batteries and chargers", text: "Lithium-Ion Batteries / Charger - One (01) Year limited warranty or 400 full charging cycles (Commercial Use) from date of purchase by original purchaser against manufacturer's defect in materials and workmanship." },
+  ];
+  const WARRANTY_IDS = WARRANTIES.map((w) => w.id);
+
+  // The ticked ones, numbered 1, 2, 3 as they print.
+  function activeWarranties(doc) {
+    const on = (doc && doc.terms && doc.terms.warranties) || [];
+    return WARRANTIES.filter((w) => on.includes(w.id)).map((w, i) => ({ ...w, no: i + 1 }));
+  }
+  // The one an item carries, or null: spare parts mostly have none.
+  function warrantyOf(doc, it) {
+    return activeWarranties(doc).find((w) => w.id === (it && it.warranty)) || null;
   }
 
-  return { GST_RATE, money, lineAmount, lineSaving, groupTotals, quoteTotals, numbering, warrantyFor };
+  // PAYMENT TERMS, AutoCount's own list on a quotation, in its order.
+  const PAY_TERMS = ["C.O.D.", "Prepaid", "30 Days", "45 Days", "60 Days",
+    "30% Deposit, balance at the end of 30 days", "30% Deposit, balance on delivery",
+    "50% Deposit, balance on delivery", "50% Deposit, balance at the end of 30 days",
+    "70% Deposit, balance on delivery"];
+  // A customer's account says "C.O.D" and "30 DAYS"; the list says "C.O.D."
+  // and "30 Days". A term not on the list (14 DAYS) is kept, tidied.
+  function payTerm(raw) {
+    const t = String(raw == null ? "" : raw).trim();
+    const key = (s) => s.toLowerCase().replace(/[^a-z0-9%]/g, "");
+    return PAY_TERMS.find((p) => key(p) === key(t)) || t.replace(/\bDAYS\b/, "Days");
+  }
+
+  // A battery pack or charger, for SUGGESTING the battery warranty. Not every
+  // "battery": cables, belts, bags, adapters and the batteries inside a robot
+  // mower's chassis are spare parts, and OM's quotations never gave them one
+  // (checked against every battery item quoted since June 2024).
+  function isBattery(code, name) {
+    const c = String(code || "").trim(), n = String(name || "");
+    if (!/^S/i.test(c)) return false;            // U = a machine; M = lead-acid batteries
+    if (/\b(kit|cable|belt|bag|box|adapt[eo]r|indicator|holder|plate|lid|pipe|power head)\b/i.test(n)) return false;
+    return (/\d\s*Ah\b/i.test(n) && /batter|\bBLi/i.test(n))
+      || /li-?ion batter|\bPACE\b.*batter/i.test(n)
+      || /(battery|quick|twin|double|dual port|\d ports?|fast)\s+charger/i.test(n)
+      || /\bQC\d{2,}/i.test(n);
+  }
+
+  return { GST_RATE, money, lineAmount, lineSaving, groupTotals, quoteTotals, numbering,
+           WARRANTIES, WARRANTY_IDS, activeWarranties, warrantyOf, PAY_TERMS, payTerm, isBattery };
 });

@@ -59,9 +59,24 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("complimentary items worth, optional extras outside the total", [i.freeWorth, i.optional], [650, 660]);
   check("numbered as OM's quotations are: 1, 1A, 1B", C.numbering(INDIVIDUAL), [["1", "1A", "1B"], ["2", "2A"]]);
   check("packages numbered straight through", C.numbering(PACKAGES), [["1", "2", "3"], ["4", "5", "6"]]);
-  check("warranty guess: a battery BLOWER is a machine; batteries and chargers are warranty 2",
-    [C.warrantyFor("UHUQ 120IB 967976101", "Husqvarna Battery Blower"), C.warrantyFor("SHUQ 967091901", "BLi200 36V Battery"),
-     C.warrantyFor("SHUQ 967091402", "QC330 Quick Charger"), C.warrantyFor("SZEN 140082002", "Cleaner Assy")], [1, 2, 2, 0]);
+  // John, 22 Dec 2026: sales tick the warranties, then choose one per item.
+  const W = (warranties) => ({ terms: { warranties } });
+  check("ticked ones are numbered 1, 2, 3 in one order, whatever order they were ticked",
+    C.activeWarranties(W(["bat", "y2", "y1"])).map((w) => [w.no, w.id]), [[1, "y1"], [2, "y2"], [3, "bat"]]);
+  check("the battery one alone is Warranty 1, as on AutoCount's quotations", C.activeWarranties(W(["bat"]))[0].no, 1);
+  check("an item carries only what is ticked; a spare part carries none",
+    [C.warrantyOf(W(["y1"]), { warranty: "y1" }).no, C.warrantyOf(W(["y1"]), { warranty: "m6" }), C.warrantyOf(W(["y1"]), {})], [1, null, null]);
+  const bat = (list) => list.map(([c, n]) => C.isBattery(c, n));
+  check("suggested for battery packs and chargers", bat([["SHUQ 967091901", "BLi200 36V, 5.2Ah Battery"], ["SHUQ 967071901", "BLi300 36V, 9,4Ah Battery"],
+    ["SHUQ 967091402", "QC330, 330W Quick Charger"], ["SHUQ 970717101", "Battery Charger 40-C500X 500w Charger EU plug"], ["SBNS 1697463", "Victa 18V 5.0AH Battery"],
+    ["SBNS 883249", "Victa 18V Twin Charger"], ["SHCN 970494001", "HUSVARNA B380X PACE Li-Ion Battery"], ["SHCN 970495101", "HUSQVARNA C1800X High Power Battery Charger (970495102)"]]), Array(8).fill(true));
+  check("never for a unit, a spare part, a chassis or a lead-acid battery", bat([["UHUQ 120IB 967976101", "Husqvarna Battery Blower 120IB w/o battery & charger"],
+    ["UHUQ Z242F 967665703", "Z242F Zero Turn"], ["SHUQ 593247401", "Battery (Chassis Lower #1)"], ["SBNS 5021405R 2ft", "Battery Cable Positive/Negative"],
+    ["SHUQ 590776701", "Battery Belt Flexi"], ["SHUQ 585371801", "Battery Bag, BLi Battery"], ["SHUQ 536567701", "Battery Kit BLi200 spare part kit (no battery cell)"],
+    ["M1602GS 7060618R", "Battery 12V, 230CCA ES35-12 12V35AH Battery"], ["SZEN 551615210R", "Gasket, Muffler R"]]), Array(9).fill(false));
+  check("ten payment terms, AutoCount's", [C.PAY_TERMS.length, C.PAY_TERMS[0], C.PAY_TERMS[9]], [10, "C.O.D.", "70% Deposit, balance on delivery"]);
+  check("a customer's term becomes the list's; one not on it is kept",
+    ["C.O.D", "30 DAYS", "60 days", "Prepaid", "14 DAYS"].map(C.payTerm), ["C.O.D.", "30 Days", "60 Days", "Prepaid", "14 Days"]);
   check("cents do not drift: 3 x 0.35", C.lineAmount({ qty: 3, price: 0.35 }), 1.05);
 
   console.log("\n-- what is stored --");
@@ -69,17 +84,30 @@ const INDIVIDUAL = { template: "individual", groups: [
   const db = require(path.join(root, "backend", "db.js"));
   const q1 = quotes.create({ by: "Carmen", doc: {
     template: "nonsense", evil: "<script>", customer: { name: "TEST CO", code: "C0001", addr: ["1 Road", 5] },
-    groups: [{ title: "Set", items: [{ code: " SHUQ 1 ", name: "Battery", qty: "2", price: "12.345", kind: "gift", warranty: 7, notes: "x".repeat(5000), bogus: 1 }] }],
+    groups: [{ title: "Set", items: [{ code: " SHUQ 1 ", name: "Battery", qty: "2", price: "12.345", kind: "gift", warranty: "y1", notes: "x".repeat(5000), bogus: 1 }] }],
   } });
   const it = q1.doc.groups[0].items[0];
   check("an unknown template is Individual", q1.doc.template, "individual");
   check("unknown fields are dropped", ["evil" in q1.doc, "bogus" in it], [false, false]);
   check("numbers are numbers, money to the cent, code trimmed", [it.qty, it.price, it.code], [2, 12.35, "SHUQ 1"]);
-  check("an unknown kind or warranty falls back", [it.kind, it.warranty], ["item", 0]);
+  check("an unknown kind falls back; a warranty not ticked is dropped", [it.kind, it.warranty], ["item", ""]);
   check("notes are capped", it.notes.length, 1500);
   check("a new quotation gets OM's standard terms",
-    [/Six \(06\) months/.test(q1.doc.terms.w1), /Lithium-Ion/.test(q1.doc.terms.w2), q1.doc.terms.validDays, q1.doc.terms.delivery, q1.doc.terms.lead],
-    [true, true, 30, "Ex-Singapore", "As above"]);
+    [q1.doc.terms.warranties, q1.doc.terms.pay, q1.doc.terms.validDays, q1.doc.terms.delivery, q1.doc.terms.lead],
+    [[], "C.O.D.", 30, "Ex-Singapore", "As above"]);
+  const item = (warranty) => ({ code: "X", qty: 1, price: 1, warranty });
+  const qw = quotes.create({ by: "Carmen", doc: { terms: { warranties: ["bat", "junk", "y1", "m6"], pay: "30 DAYS" },
+    groups: [{ items: [item("y1"), item("m6"), item("bat"), item(""), item("y2")] }] } });
+  check("a ride-on on 1 year and a blower on 6 months, on one quotation; y2 was not ticked",
+    [qw.doc.terms.warranties, qw.doc.groups[0].items.map((x) => x.warranty), qw.doc.terms.pay], [["m6", "y1", "bat"], ["y1", "m6", "bat", "", ""], "30 Days"]);
+  // A draft from before today, exactly as stored, and one with One year chosen.
+  const old = (w1) => { const q = quotes.create({ by: "John", doc: {} });
+    db.prepare("UPDATE sales_quotes SET doc = ? WHERE id = ?").run(JSON.stringify({ template: "individual", customer: { name: "OLD" },
+      groups: [{ title: "", items: [item(1), item(2), item(0)] }], terms: { w1, w2: "Lithium-Ion", w2on: "auto", validDays: 30, pay: "C.O.D", delivery: "Ex-Singapore", lead: "As above" } }), q.id);
+    const d = quotes.get(q.id).doc; quotes.remove(q.id); return [d.terms.warranties, d.groups[0].items.map((x) => x.warranty), d.terms.pay, "w1" in d.terms]; };
+  check("yesterday's drafts keep their choices", [old("Six (06) months limited"), old("One (1) year limited")],
+    [[["m6", "bat"], ["m6", "bat", ""], "C.O.D.", false], [["y1", "bat"], ["y1", "bat", ""], "C.O.D.", false]]);
+  quotes.remove(qw.id);
   check("it is a draft, by its maker, with its total", [q1.status, q1.created_by, q1.total], ["DRAFT", "Carmen", 26.92]);
   const q2 = quotes.save(q1.id, { by: "Chiu Yan", doc: PACKAGES });
   check("saving packages lists the dearest package", [q2.template, q2.total, q2.updated_by], ["packages", 893.8, "Chiu Yan"]);
@@ -127,8 +155,6 @@ const INDIVIDUAL = { template: "individual", groups: [
     [f.last.price, f.last.doc_no, f.last.list, f.last.date], [195, "QT-2612-026", 300, "2026-12-21"]);
   r = await get("/api/item-image/SHUQ%20967091402");
   check("AutoCount's picture, as what it is", [r.status, r.type, r.body.length], [200, "image/png", 7]);
-  r = await get("/api/sales-quotes/standard");
-  check("the standard wording is there for the warranty switch", Object.keys(JSON.parse(r.body).warranty1), ["six", "year"]);
   server.close();
 
   console.log("\n-- the screen --");
@@ -149,6 +175,30 @@ const INDIVIDUAL = { template: "individual", groups: [
   const app_ = fs.readFileSync(path.join(root, "frontend", "app.js"), "utf8");
   check("the app knows the two screens and the card", [/"card-sales"/.test(app_), /"sq"/.test(app_), /sales: "card-sales"/.test(app_)], [true, true, true]);
   check("the letterhead is in the app", fs.existsSync(path.join(root, "frontend", "img", "om-letterhead.png")), true);
+
+  console.log("\n-- the printout (quote-print.js itself) --");
+  const print = async (doc) => {
+    const el = {}, get = (id) => (el[id] = el[id] || { id, addEventListener() {} });
+    new Function("window", "document", "location", "localStorage", "fetch", fs.readFileSync(path.join(root, "frontend", "quote-print.js"), "utf8"))(
+      { QuoteCalc: C }, { getElementById: get }, { search: "?id=1" }, { getItem: () => "" },
+      async () => ({ ok: true, json: async () => ({ id: 1, created_by: "Carmen", doc: quotes.cleanDoc(doc) }) }));
+    await new Promise((r2) => setTimeout(r2, 20));
+    return el.sheet.innerHTML;
+  };
+  const doc = (warranties, ws) => ({ customer: { name: "X" }, terms: { warranties }, groups: [{ items: ws.map(item) }] });
+  const tagsOf = (h) => [...h.matchAll(/class="tag war">([^<]+)</g)].map((m) => m[1]);
+  const blocks = (h) => [...h.matchAll(/class="war-block"><div class="h">(Warranty \d)[\s\S]*?<p>([^<]{0,14})/g)].map((m) => [m[1], m[2]]);
+  let h = await print(doc(["y1", "m6", "bat"], ["y1", "bat", "m6", ""]));
+  check("each item's own warranty, by number and length", tagsOf(h), ["Warranty 2: 1 year", "Warranty 3: 1 year / 400 cycles", "Warranty 1: 6 months"]);
+  check("and the wording under the same numbers", blocks(h), [["Warranty 1", "Six (06) month"], ["Warranty 2", "One (1) year l"], ["Warranty 3", "Lithium-Ion Ba"]]);
+  // Prince's, 22 Dec 2026: four emails with no space between them widened the
+  // page and pushed the quotation's number and dates off it.
+  h = await print({ ...doc(["y1"], ["y1"]), customer: { name: "X", email: "a@b.sg;c@d.sg;e@f.sg" } });
+  check("several emails are spaced, so they can wrap", /a@b\.sg; c@d\.sg; e@f\.sg/.test(h), true);
+  check("and neither card can widen the page", /\.parties \{[^}]*minmax\(0, 1\.35fr\) minmax\(0, 1fr\)/
+    .test(fs.readFileSync(path.join(root, "frontend", "quote-print.css"), "utf8")), true);
+  h = await print(doc([], ["", ""]));
+  check("spare parts only: no tags, no warranty section, no empty heading", [tagsOf(h), blocks(h), /<h2>Warranty/.test(h)], [[], [], false]);
 
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
   process.exit(failures ? 1 : 0);
