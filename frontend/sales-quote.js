@@ -96,6 +96,8 @@
     $("sq-saved").textContent = "Not saved yet…";
     clearTimeout(sq.timer);
     sq.timer = setTimeout(save, 700);
+    const run = $("sq-actest");       // a test run of what it was before the change
+    if (run) run.innerHTML = "";
     totals();
   }
   async function save() {
@@ -139,9 +141,11 @@
       ${termsHtml()}
       <div class="sq-actions">
         <button type="button" class="btn-primary" data-act="print">Preview and print</button>
+        <button type="button" class="btn-secondary" data-act="actest">AutoCount test run</button>
+        <div id="sq-actest"></div>
         <button type="button" class="btn-secondary sq-del" data-act="delete">Delete this draft</button>
       </div>
-      <p class="nsm-hint">Saved in the app as you type. Nothing is sent to AutoCount yet - that is the next stage.</p>`;
+      <p class="nsm-hint">Saved in the app as you type. The test run only looks: nothing is saved to AutoCount yet.</p>`;
     totals();
     fillHints();
   }
@@ -182,7 +186,7 @@
         ${sq.doc.groups.length > 1 ? `<button type="button" class="sq-x" data-act="del-group" aria-label="Remove package ${gi + 1}">×</button>` : ""}</div>` : ""}
       ${g.items.map((it, ii) => itemHtml(it, gi, ii, nums[ii], g.items.length)).join("")}
       ${sq.adding === gi ? pickerHtml(gi) : `<button type="button" class="sq-add" data-act="adding">+ Add unit or part</button>`}
-      ${pk ? `<div class="sq-gfoot" id="sq-gfoot-${gi}">${groupFoot(C.groupTotals(g))}</div>` : ""}
+      ${pk ? `<div class="sq-gfoot" id="sq-gfoot-${gi}">${groupFoot(C.quoteTotals(sq.doc).groups[gi])}</div>` : ""}
     </div>`;
   }
 
@@ -285,11 +289,24 @@
   // more, is unticked - a slip of the thumb must not print a warranty.
   function chooseWarranty(it, id) {
     const t = sq.doc.terms, was = it.warranty;
+    // Its old one goes if this was the only item with it, which makes room.
+    const freed = was && was !== id && itemsWith(was) === 1;
+    if (id && !t.warranties.includes(id) && !(freed && was !== "bat") && !roomFor(id)) return;
     it.warranty = id;
     t.warranties = C.WARRANTY_IDS.filter((x) => (x === id || t.warranties.includes(x)) && !(x === was && x !== id && !itemsWith(x)));
   }
 
+  // AutoCount holds two unit warranties and the battery one (John, 22 Dec 2026:
+  // three is so rare there is "no need to leave room for that").
+  function roomFor(id) {
+    const units = sq.doc.terms.warranties.filter((x) => x !== "bat" && x !== id);
+    if (id === "bat" || units.length < 2) return true;
+    toast("Two unit warranties at most on one quotation, plus the battery one", "err");
+    return false;
+  }
+
   async function tickWarranty(id, on) {
+    if (on && !roomFor(id)) return render();
     const t = sq.doc.terms, items = sq.doc.groups.flatMap((g) => g.items);
     if (on) {
       t.warranties = C.WARRANTY_IDS.filter((x) => x === id || t.warranties.includes(x));
@@ -335,11 +352,11 @@
     }));
     if (t.packages) {
       box.innerHTML = sq.doc.groups.map((g, gi) => `<div class="sq-trow"><span>Package ${gi + 1}${g.title ? " · " + esc(g.title) : ""}</span><b>S$ ${money(t.groups[gi].total)}</b></div>`).join("") +
-        `<p class="nsm-hint">Each with GST. The customer picks one, so there is no grand total.</p>`;
+        `<p class="nsm-hint">Each with ${t.gstLabel}. The customer picks one, so there is no grand total.</p>`;
     } else {
       box.innerHTML = `
         <div class="sq-trow"><span>Subtotal</span><b>S$ ${money(t.sub)}</b></div>
-        <div class="sq-trow"><span>GST 9%</span><b>S$ ${money(t.gst)}</b></div>
+        <div class="sq-trow"><span>${t.gstLabel}</span><b>S$ ${money(t.gst)}</b></div>
         <div class="sq-trow sq-grand"><span>Total</span><b>S$ ${money(t.total)}</b></div>
         ${t.saving ? `<div class="sq-trow sq-save"><span>Saving off list price</span><b>S$ ${money(t.saving)}</b></div>` : ""}
         ${t.freeWorth ? `<div class="sq-trow sq-save"><span>Complimentary items worth</span><b>S$ ${money(t.freeWorth)}</b></div>` : ""}
@@ -455,6 +472,13 @@
         await saveNow();
         window.open(`./quote-print.html?id=${sq.id}`, "_blank");
         break;
+      case "actest": {
+        const box = $("sq-actest");
+        box.innerHTML = `<p class="nsm-hint">Checking with AutoCount…</p>`;
+        try { await saveNow(); box.innerHTML = testRunHtml(await api(`/api/sales-quotes/${sq.id}/autocount-preview`, { headers: hdrs() })); }
+        catch (err) { box.innerHTML = `<div class="sq-ac-bad">${esc(err.message)}</div>`; }
+        break;
+      }
       case "delete":
         if (!(await confirmAction({ title: "Delete this draft quotation?", sub: "It cannot be brought back.", ok: "Delete" }))) return;
         try {
@@ -466,6 +490,24 @@
         break;
     }
   });
+
+  // ---- The test run: the quotation as AutoCount would show it ------------
+
+  function testRunHtml(r) {
+    const list = (cls, title, a) => (a.length ? `<div class="${cls}"><strong>${title}</strong><ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "");
+    const h = r.header, kv = (k, v) => (v ? `<div><span>${k}</span><b>${esc(v)}</b></div>` : "");
+    return `<div class="sq-ac-run">
+      <h3>Test run <span class="sq-pill">Nothing was saved</span></h3>
+      ${r.ok ? `<div class="sq-ac-ok">AutoCount would take it, as <strong>${esc(r.doc_no)}</strong>.</div>` : list("sq-ac-bad", "To fix first", r.problems)}
+      ${list("sq-ac-warn", "Worth a look", r.warnings)}
+      ${r.rows.length ? `<div class="sq-ac-kv">${kv("Customer", `${h.DebtorCode} ${h.DebtorName}`)}${kv("Address", [h.InvAddr1, h.InvAddr2, h.InvAddr3, h.InvAddr4].filter(Boolean).join(", "))}${kv("Attention", h.Attention)}${kv("Phone", h.Phone1)}
+        ${kv("Sales agent", h.SalesAgent || "(none)")}${kv("AutoCount login", h.CreatedUserID)}${kv("Payment", h.UDF_PayTerm)}${kv("Validity", h.UDF_QValidity)}${kv("Delivery", h.UDF_DelTerm)}${kv("Lead time", h.UDF_DelLTime)}
+        ${[h.UDF_Warranty, h.UDF_Warranty2, h.UDF_Warranty3].filter(Boolean).map((w) => kv("Warranty", w.length > 60 ? w.slice(0, 60) + "…" : w)).join("")}</div>
+      <div class="sq-ac-lines"><table><tbody>${r.rows.map((x) => `<tr class="${x.DtlType === "S" ? "sub" : x.ItemCode ? "item" : ""}"><td>${esc(x.Numbering || "")}</td><td>${x.ItemCode ? `<code>${esc(x.ItemCode)}</code><br>` : ""}${esc(x.Description || "")}&nbsp;</td><td>${x.ItemCode ? `${x.Qty} ${esc(x.UOM)}` : ""}</td><td>${x.ItemCode || x.DtlType === "S" ? money(x.SubTotal) : ""}${x.Discount ? "<br>" + esc(x.Discount) + " off" : ""}</td></tr>`).join("")}</tbody></table></div>
+      <div class="sq-trow"><span>Total in AutoCount</span><b>S$ ${money(r.totals.ex_tax)} + ${money(r.totals.tax)} GST = ${money(r.totals.net)}</b></div>
+      ${sq.doc.template === "packages" ? `<p class="nsm-hint">AutoCount adds all the packages together. The printed quotation does not.</p>` : ""}` : ""}
+    </div>`;
+  }
 
   // ---- The customer --------------------------------------------------------
 
@@ -490,7 +532,7 @@
     d.customer = { code: acc, name, cash, addr: [], attn: "", tel: "", email: "" };
     try {
       const c = await api(`/api/sales-quotes/debtor/${encodeURIComponent(acc)}`);
-      d.customer = { code: acc, name: c.company || name, cash, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "" };
+      d.customer = { code: acc, name: c.company || name, cash, addr: c.address_lines || [], attn: c.attention || "", tel: c.phone || "", email: c.email || "", zero: !!c.zero };
       // The customer's own term, which is what most quotations say.
       if (c.term) d.terms.pay = C.payTerm(c.term);
     } catch (_) { /* the name alone will do */ }

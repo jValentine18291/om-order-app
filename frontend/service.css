@@ -4186,3 +4186,21 @@ details.vs-machine[open] > summary.vs-machine-name {
 .sq-fold-n { font-weight: 700; font-size: .95rem; white-space: nowrap; }
 .sq-fold-s { flex: 1; min-width: 0; text-align: right; font-size: .8rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sq-fold[open] .sq-fold-s { visibility: hidden; }
+
+/* The AutoCount test run (22 Dec 2026). */
+.sq-ac-run { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: .84rem; }
+.sq-ac-run h3 { font-size: .95rem; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
+.sq-ac-run ul { margin: 4px 0 0; padding-left: 18px; }
+.sq-ac-ok, .sq-ac-bad, .sq-ac-warn { border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: .86rem; }
+.sq-ac-ok { background: #E7F5EC; color: #14532d; }
+.sq-ac-bad { background: #FCEBEB; color: #791F1F; }
+.sq-ac-warn { background: #FAEEDA; color: #633806; }
+.sq-ac-kv > div { display: flex; gap: 10px; padding: 2px 0; }
+.sq-ac-kv span { flex: 0 0 96px; color: var(--ink-faint); }
+.sq-ac-kv b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.sq-ac-lines { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; }
+.sq-ac-lines table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.sq-ac-lines td { padding: 3px 6px; vertical-align: top; border-bottom: 1px solid var(--surface-2); overflow-wrap: anywhere; }
+.sq-ac-lines td:nth-child(3), .sq-ac-lines td:nth-child(4) { text-align: right; white-space: nowrap; }
+.sq-ac-lines .item td { font-weight: 600; } .sq-ac-lines .item code { font-weight: 400; color: var(--ink-faint); }
+.sq-ac-lines .sub td { font-weight: 700; background: var(--surface-2); }

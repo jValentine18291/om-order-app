@@ -107,6 +107,7 @@ function cleanDoc(d) {
       // Who it really is, on a Cash Sales quotation only. AutoCount holds 100
       // characters for the whole name, account included.
       cash: calc.isCash(c) ? str(c.cash, 75).replace(/\s+/g, " ") : "",
+      zero: c.zero === true,          // AutoCount zero-rates them: no GST
       addr: (Array.isArray(c.addr) ? c.addr : []).slice(0, 5).map((a) => str(a, 120)),
       attn: str(c.attn, 120),
       tel: str(c.tel, 60),

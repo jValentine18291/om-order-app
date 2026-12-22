@@ -22,6 +22,11 @@
 
   const GST_RATE = 0.09;
   const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  // GST in whole cents, as AutoCount and the Sales Order writer have it: 9% of
+  // 79.50 is 7.155, which plain arithmetic holds as 7.15499... and rounds down.
+  // A customer AutoCount zero-rates (exports) pays none.
+  const rateFor = (doc) => (doc && doc.customer && doc.customer.zero ? 0 : GST_RATE);
+  const gstOn = (n, rate) => Math.round((Math.round((Number(n) || 0) * 100) * Math.round(rate * 100)) / 100) / 100;
   const qtyOf = (it) => Math.max(0, Number(it.qty) || 0);
 
   // What a line costs the customer.
@@ -38,7 +43,7 @@
     return list > price ? money((list - price) * q) : 0;
   }
 
-  function groupTotals(g) {
+  function groupTotals(g, rate = GST_RATE) {
     const items = (g && g.items) || [];
     let sub = 0, saving = 0, optional = 0, freeWorth = 0;
     for (const it of items) {
@@ -47,16 +52,18 @@
       if (it.kind === "free") freeWorth = money(freeWorth + lineSaving(it));
       else saving = money(saving + lineSaving(it));
     }
-    const gst = money(sub * GST_RATE);
+    const gst = gstOn(sub, rate);
     return { sub, gst, total: money(sub + gst), saving, optional, freeWorth };
   }
 
   function quoteTotals(doc) {
     const groups = (doc && doc.groups) || [];
-    const per = groups.map(groupTotals);
+    const rate = rateFor(doc);
+    const per = groups.map((g) => groupTotals(g, rate));
     const sub = money(per.reduce((t, g) => t + g.sub, 0));
-    const gst = money(sub * GST_RATE);
+    const gst = gstOn(sub, rate);
     return {
+      rate, gstLabel: rate ? "GST 9%" : "GST 0% (zero-rated)",
       groups: per,
       sub, gst, total: money(sub + gst),
       saving: money(per.reduce((t, g) => t + g.saving, 0)),

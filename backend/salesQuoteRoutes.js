@@ -145,6 +145,16 @@ function register(app, { query: q } = {}) {
     } catch (e) { fail(res, e, "debtors"); }
   });
 
+  // THE TEST RUN: what Save to AutoCount would write, written nowhere.
+  app.get("/api/sales-quotes/:id(\\d+)/autocount-preview", async (req, res) => {
+    if (needAutoCount(res)) return;
+    try {
+      const quote = quotes.get(req.params.id);
+      if (!quote) return res.status(404).json({ error: "That quotation no longer exists." });
+      res.json(await require("./data/autocountQuotation").dryRun(quote, { who: who(req), query }));
+    } catch (e) { fail(res, e, "test run"); }
+  });
+
   // The customer, for the quotation's "Prepared for" and its payment term.
   app.get("/api/sales-quotes/debtor/:acc", async (req, res) => {
     if (needAutoCount(res)) return;
@@ -152,8 +162,9 @@ function register(app, { query: q } = {}) {
       const acRepo = require("./data/autocountRepo");
       const d = await acRepo.getDebtor(req.params.acc);
       if (!d) return res.status(404).json({ error: "AutoCount has no customer " + req.params.acc + "." });
-      const [t] = await query("SELECT DisplayTerm FROM Debtor WHERE AccNo = @acc", { acc: String(req.params.acc) });
-      res.json({ ...d, term: t ? String(t.DisplayTerm || "").trim() : "" });
+      const [t] = await query("SELECT DisplayTerm, TaxType FROM Debtor WHERE AccNo = @acc", { acc: String(req.params.acc) });
+      res.json({ ...d, term: t ? String(t.DisplayTerm || "").trim() : "",
+        zero: !!t && String(t.TaxType || "").trim() === "ZR" });
     } catch (e) { fail(res, e, "debtor"); }
   });
 }

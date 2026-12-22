@@ -75,7 +75,7 @@
     const rows = g.items.map((it, ii) => itemRow(it, nums[ii], C.warrantyOf(doc, it))).join("");
     const foot = `
       <div class="pkg-foot">${t.saving + t.freeWorth ? `<span class="save-pill">You save S$ ${money(t.saving + t.freeWorth)}${t.freeWorth ? " incl. complimentary items" : " off list price"}</span>` : "<span></span>"}
-        <div class="sums"><span>Package S$ <b>${money(t.sub)}</b></span><span>GST 9% S$ <b>${money(t.gst)}</b></span>
+        <div class="sums"><span>Package S$ <b>${money(t.sub)}</b></span><span>${C.quoteTotals(doc).gstLabel} S$ <b>${money(t.gst)}</b></span>
         <span class="grand">Total S$ ${money(t.total)}</span></div>
       </div>`;
     return `
@@ -114,7 +114,7 @@
         ${SERVICES}
         <div class="totals">
           <div class="row"><span>Subtotal</span><b>S$ ${money(tot.sub)}</b></div>
-          <div class="row"><span>GST 9%</span><b>S$ ${money(tot.gst)}</b></div>
+          <div class="row"><span>${tot.gstLabel}</span><b>S$ ${money(tot.gst)}</b></div>
           ${tot.saving ? `<div class="row saving"><span>You save</span><span>S$ ${money(tot.saving)}</span></div>` : ""}
           ${tot.freeWorth ? `<div class="row saving"><span>Complimentary items worth</span><span>S$ ${money(tot.freeWorth)}</span></div>` : ""}
           <div class="row grand"><span>Total</span><span>S$ ${money(tot.total)}</span></div>
