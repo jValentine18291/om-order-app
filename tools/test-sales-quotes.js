@@ -218,6 +218,8 @@ const INDIVIDUAL = { groups: [
 
   check("the Add item window sits below the question box, so \"Leave without adding?\" shows on top", html.indexOf('id="sq-win"') > 0 && html.indexOf('id="sq-win"') < html.indexOf('id="ask-modal"'), true);
 
+  check("a click outside the window does not close it, only its X", [/e\.target === winEl/.test(fs.readFileSync(path.join(root, "frontend", "sales-quote.js"), "utf8")), html.includes('id="sq-win-x"')], [false, true]);
+
   console.log("\n-- the printout (quote-print.js itself) --");
   const print = async (doc) => {
     const el = {}, get = (id) => (el[id] = el[id] || { id, addEventListener() {} });

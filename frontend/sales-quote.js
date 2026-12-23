@@ -827,7 +827,8 @@
   const winEl = $("sq-win");
   winEl.addEventListener("click", (e) => {
     if (!win) return;
-    if (e.target === winEl) return askClose();
+    // Only the X closes it. Selecting text with a mouse and letting go outside the
+    // window counts as a click outside it (John, 23 Dec 2026).
     const b = e.target.closest("button");
     if (!b) return;
     const w = win;
