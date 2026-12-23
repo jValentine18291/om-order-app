@@ -48,7 +48,7 @@ const say = (r) => [r.Numbering || "", r.ItemCode || "", r.Description || "", ..
     need("QTDTL", ["Seq", "MainItem", "TransferedQty", "Transferable", "PrintOut", "AddToSubTotal", "DtlKey"]), may("QTDTL", ["Numbering", "ItemCode", "Location", "Description", "Desc2", "UOM", "UserUOM", "Rate", "Qty", "SmallestQty", "UnitPrice", "SmallestUnitPrice", "Discount", "DiscountAmt", "SubTotal", "LocalSubTotal", "SubTotalExTax", "LocalSubTotalExTax", "Tax", "LocalTax", "TaxCurrencyTax", "TaxableAmt", "LocalTaxableAmt", "TaxCurrencyTaxableAmt", "TaxType", "TaxRate", "DtlType", "DeliveryDate", "Guid"]));
 
   console.log("-- QT-2612-026's first package --");
-  const pk = { template: "packages", terms: { warranties: ["m6", "bat"] }, groups: [{ title: "", items: [
+  const pk = { terms: { warranties: ["m6", "bat"] }, groups: [{ kind: "package", title: "", items: [
     I("UHUQ 120IB", 320, { warranty: "m6" }), I("SHUQ 967091402", 195, { list: 300, warranty: "bat" }), I("SHUQ 967091901", 305, { list: 325, warranty: "bat", notes: "Max. Runtime per pc: 40 mins" })] }] };
   let r = await run(quote(pk));
   check("AutoCount would take it", [r.ok, r.problems, r.warnings, r.dry_run], [true, [], [], true]);
@@ -76,6 +76,22 @@ const say = (r) => [r.Numbering || "", r.ItemCode || "", r.Description || "", ..
   check("the printout says the same", C.quoteTotals(quote({ groups: [{ items: [I("UHUQ X", 79.5)] }] }).doc).total, 86.66);
   r = await run(quote({ groups: [{ items: [I("SHUQ A", 0.55), I("SHUQ B", 0.55), I("SHUQ C", 0.55)] }] }));
   check("the odd cent goes on the last line, so the lines add up", [r.rows.filter((x) => x.ItemCode).map((x) => x.Tax), r.totals.tax, r.ok], [[0.05, 0.05, 0.05], 0.15, true]);
+
+  console.log("\n-- items and packages on one quotation --");
+  // John, 23 Dec 2026. A subtotal in AutoCount adds up everything since the one
+  // before, so items above a package have theirs, asked for or not.
+  const mix = { groups: [{ kind: "items", sub: true, title: "Saw set", items: [I("UHUQ A", 100, { bal: 0 }), I("SHUQ B", 50, { bal: 0 })] },
+    { kind: "items", items: [I("SHUQ C", 20, { bal: 0 })] }, { kind: "package", title: "Trimmer set", items: [I("UHUQ D", 850, { bal: 0 })] }, { kind: "items", items: [I("SHUQ E", 5, { bal: 0 })] }] };
+  r = await run(quote(mix));
+  check("subtotals as AutoCount adds them", r.rows.map(say), ["1|UHUQ A|UHUQ A|100|9", "||", "2|SHUQ B|SHUQ B|50|4.5", "||SubTotal - Saw set|150|13.5", "||",
+    "3|SHUQ C|SHUQ C|20|1.8", "||SubTotal|20|1.8", "||", "||PACKAGE 1: Trimmer set", "4|UHUQ D|UHUQ D|850|76.5", "||SubTotal - Trimmer set|850|76.5", "||", "5|SHUQ E|SHUQ E|5|0.45"]);
+  check("one grand total, the printout's too", [r.ok, r.totals, C.quoteTotals(quote(mix).doc).total], [true, { ex_tax: 1025, tax: 92.25, net: 1117.25 }, 1117.25]);
+  // QT-2406-022R: 1107.55 in all, GST 99.68. Rounded package by package it is
+  // 99.67. AutoCount has the whole quotation's.
+  const cents = { groups: [{ kind: "package", items: [I("UHUQ A", 10.05)] }, { kind: "package", items: [I("UHUQ B", 10.05)] }, { kind: "package", items: [I("UHUQ C", 10.05)] }] };
+  r = await run(quote(cents));
+  check("GST on the whole, not package by package; lines, subtotals and total agree",
+    [r.ok, r.totals.tax, C.quoteTotals(quote(cents).doc).gst, r.rows.filter((x) => x.ItemCode).map((x) => x.Tax), r.rows.filter((x) => x.DtlType === "S").map((x) => x.Tax)], [true, 2.71, 2.71, [0.9, 0.9, 0.91], [0.9, 0.9, 0.91]]);
 
   console.log("\n-- overseas customers pay no GST --");
   state.tax = "ZR";

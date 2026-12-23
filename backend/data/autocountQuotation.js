@@ -137,13 +137,13 @@ async function build(quote, { who = "", today = new Date(), query = liveQuery } 
     Tax: 0, LocalTax: 0, TaxCurrencyTax: 0, LocalSubTotal: 0, LocalSubTotalExTax: 0, LocalTaxableAmt: 0, TaxCurrencyTaxableAmt: 0 }); };
   const usd = (n) => "$" + (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-  const nums = calc.numbering(doc), packages = doc.template === "packages";
-  let total = 0, totalTax = 0;
+  const nums = calc.numbering(doc), subtotals = [];
+  let total = 0;
   doc.groups.forEach((g, gi) => {
-    if (!g.items.length) return;
     if (rows.length) note("");
-    if (packages) note(`PACKAGE ${gi + 1}:${g.title.trim() ? " " + g.title.trim() : ""}`);
-    let sub = 0, subTax = 0, last = null;
+    const from = rows.length;
+    if (calc.isPackage(g)) note(`PACKAGE ${calc.packageNo(doc.groups, gi)}:${g.title.trim() ? " " + g.title.trim() : ""}`);
+    let sub = 0;
     g.items.forEach((it, ii) => {
       const no = nums[gi][ii], k = known[String(it.code).toUpperCase()];
       if (ii) note("");
@@ -162,12 +162,12 @@ async function build(quote, { who = "", today = new Date(), query = liveQuery } 
         note(`${it.qty} ${uom} x ${usd(it.price)} = ${usd(amount)}`);
       } else {
         const full = money(it.qty * it.price), t = gst(amount);
-        last = add({ ...base(), Numbering: no.slice(0, 6), ItemCode: k ? k.code : it.code, Location: LOCATION,
+        add({ ...base(), Numbering: no.slice(0, 6), ItemCode: k ? k.code : it.code, Location: LOCATION,
           Description: name, Desc2: clean(k && k.desc2, 100), UOM: uom, UserUOM: uom, Rate: rate,
           Qty: it.qty, SmallestQty: it.qty * rate, UnitPrice: it.price, SmallestUnitPrice: it.kind === "free" ? 0 : it.price / rate,
           ...(it.kind === "free" ? { Discount: "100%" } : {}), DiscountAmt: it.kind === "free" ? full : 0,
           ...amounts(amount, t), DtlType: "N", AddToSubTotal: "T" });
-        sub = money(sub + amount); subTax = money(subTax + t);
+        sub = money(sub + amount);
         rest.forEach((r) => note(r));
         if (it.kind === "free") note("Complimentary");
       }
@@ -180,17 +180,19 @@ async function build(quote, { who = "", today = new Date(), query = liveQuery } 
       const w = calc.warrantyOf(doc, it);
       if (w) note(`- Refer to warranty ${w.no}`);
     });
-    // GST is charged on the package or the whole list, not line by line, and
-    // the last priced line takes the odd cent - as AutoCount does.
-    const off = money(gst(sub) - subTax);
-    if (off && last) {
-      const priced = rows.slice().reverse().find((r) => r.ItemCode && r.SubTotal > 0);
-      if (priced) { priced.Tax = priced.LocalTax = priced.TaxCurrencyTax = money(priced.Tax + off); }
-    }
-    if (packages) add({ ...base(), DeliveryDate: null, Description: clean(`SubTotal${g.title.trim() ? " - " + g.title : " "}`, 100),
-      SmallestQty: 0, ...amounts(sub, gst(sub)), DtlType: "S", AddToSubTotal: "F" });
-    total = money(total + sub); totalTax = money(totalTax + gst(sub));
+    if (calc.hasSubtotal(doc.groups, gi)) subtotals.push({ sub, items: rows.slice(from).filter((r) => r.ItemCode),
+      row: add({ ...base(), DeliveryDate: null, Description: clean(`SubTotal${g.title.trim() ? " - " + g.title : " "}`, 100),
+        SmallestQty: 0, DtlType: "S", AddToSubTotal: "F" }) });
+    total = money(total + sub);
   });
+  // GST is charged on the whole quotation, not line by line or package by
+  // package (all 1,344 quotations with two items or more since June 2024), and
+  // the last priced line takes the odd cent. A subtotal shows its lines' GST.
+  const totalTax = gst(total), taxOf = (list) => money(list.reduce((s, r) => s + r.Tax, 0));
+  const off = money(totalTax - taxOf(rows.filter((r) => r.ItemCode)));
+  const lastPriced = rows.slice().reverse().find((r) => r.ItemCode && r.SubTotal > 0);
+  if (off && lastPriced) lastPriced.Tax = lastPriced.LocalTax = lastPriced.TaxCurrencyTax = money(lastPriced.Tax + off);
+  for (const s of subtotals) Object.assign(s.row, amounts(s.sub, taxOf(s.items)));
 
   const number = await nextNumber(query, date);
   if (!number.docNo) stop(number.why || "AutoCount's quotation counter could not be read.");

@@ -4,8 +4,9 @@
 //
 // What this keeps true:
 //   - the arithmetic the builder, the server and the printout share
-//     (quote-calc.js): packages priced alone, optional add-ons out of the
-//     total, complimentary items worth what they would cost, OM's 1 / 1A / 1B;
+//     (quote-calc.js): one list of items and packages, subtotals as AutoCount
+//     has them, one grand total unless the customer picks one package, optional
+//     add-ons out of the total, complimentary items worth what they would cost;
 //   - what is stored is always a clean quotation, whatever the screen sends,
 //     with OM's standard terms on a new one;
 //   - a quotation in AutoCount cannot be changed or deleted here;
@@ -31,20 +32,20 @@ const root = path.resolve(__dirname, "..");
 const C = require(path.join(root, "frontend", "quote-calc.js"));
 
 // QT-2612-026's first two packages, as the first test print had them.
-const PACKAGES = { template: "packages", groups: [
-  { title: "120iB set", items: [
+const PACKAGES = { pickOne: true, groups: [
+  { kind: "package", title: "120iB set", items: [
     { code: "UHUQ 120IB 967976101", qty: 1, price: 320 },
     { code: "SHUQ 967091402", qty: 1, price: 195, list: 300 },
     { code: "SHUQ 967091901", qty: 1, price: 305, list: 325 }] },
-  { title: "525iB set", items: [
+  { kind: "package", title: "525iB set", items: [
     { code: "UHUQ 525IB 967915502", qty: 1, price: 520 },
     { code: "SHUQ 967091901", qty: 1, price: 305, kind: "free" },
     { code: "SHUQ 967091402", qty: 1, price: 195, list: 300, kind: "optional" }] }] };
 // QT-2612-002's shape: a set, then a complimentary and an optional item.
-const INDIVIDUAL = { template: "individual", groups: [
-  { title: "520iHE3 set", items: [
+const INDIVIDUAL = { groups: [
+  { kind: "items", title: "520iHE3 set", sub: true, items: [
     { code: "UHUQ 520iHE3", qty: 1, price: 850 }, { code: "SHUQ 970717101", qty: 1, price: 175 }, { code: "SHUQ 967091901", qty: 1, price: 325 }] },
-  { title: "", items: [
+  { kind: "items", title: "", items: [
     { code: "SHUQ 967091901", qty: 2, price: 325, kind: "free" }, { code: "SHUQ 970704802", qty: 1, price: 660, kind: "optional" }] }] };
 
 (async () => {
@@ -53,7 +54,22 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("package 1: 320 + 195 + 305, saving 105 + 20 off list", [p.groups[0].sub, p.groups[0].gst, p.groups[0].total, p.groups[0].saving], [820, 73.8, 893.8, 125]);
   check("package 2: the free battery costs nothing, the optional charger is left out",
     [p.groups[1].sub, p.groups[1].freeWorth, p.groups[1].optional, p.groups[1].saving], [520, 305, 195, 0]);
-  check("packages: the dearest and cheapest, for the list", [p.packages, p.from, p.to], [true, 566.8, 893.8]);
+  check("the customer picks one: the dearest, for the list", [p.pickOne, p.dearest], [true, 893.8]);
+  // John, 23 Dec 2026: items and packages on one quotation, "add everything up
+  // for a grand total, but allow us to subtotal certain items together".
+  const G = (codes, x = {}) => ({ kind: "items", title: "", items: codes.map((code) => ({ code, qty: 1, price: 10 })), ...x });
+  const K = (codes, title = "") => G(codes, { kind: "package", title });
+  const all = C.quoteTotals({ ...PACKAGES, pickOne: false });
+  check("without the tick, packages add up too", [all.pickOne, all.sub, all.gst, all.total], [false, 1340, 120.6, 1460.6]);
+  check("the tick means nothing with one package", C.quoteTotals({ pickOne: true, groups: [G(["A"]), K(["B"])] }).pickOne, false);
+  const tidy = (g) => C.arrange(g).map((x) => [x.kind[0], x.items.map((i) => i.code).join(""), x.sub, x.title]);
+  check("items run together until a subtotal or a package; nothing empty, no stray names",
+    tidy([G(["A"], { title: "x" }), G(["B"], { sub: true, title: "Set" }), G([]), G(["C"]), K(["D"], "P"), K([]), G(["E"])]),
+    [["i", "AB", true, "Set"], ["i", "C", false, ""], ["p", "D", false, "P"], ["i", "E", false, ""]]);
+  const subs = (g) => { const a = C.arrange(g); return a.map((_, k) => C.hasSubtotal(a, k)); };
+  check("a subtotal under every package, where asked, and under items just above a package (AutoCount would add them into it)",
+    [subs([G(["A"]), K(["B"]), G(["C"])]), subs([G(["A"], { sub: true }), G(["B"])]), subs([G(["A"])])], [[true, true, false], [true, false], [false]]);
+  check("packages are counted on their own", [K(["A"]), G(["B"]), K(["C"])].map((_, k, a) => C.packageNo(a, k)), [1, 1, 2]);
   const i = C.quoteTotals(INDIVIDUAL);
   check("individual: one total, GST on it", [i.sub, i.gst, i.total], [1350, 121.5, 1471.5]);
   check("complimentary items worth, optional extras outside the total", [i.freeWorth, i.optional], [650, 660]);
@@ -87,7 +103,7 @@ const INDIVIDUAL = { template: "individual", groups: [
     groups: [{ title: "Set", items: [{ code: " SHUQ 1 ", name: "Battery", qty: "2", price: "12.345", kind: "gift", warranty: "y1", notes: "x".repeat(5000), bogus: 1 }] }],
   } });
   const it = q1.doc.groups[0].items[0];
-  check("an unknown template is Individual", q1.doc.template, "individual");
+  check("an unknown shape is plain items", [q1.doc.groups.map((g) => g.kind), q1.doc.pickOne, "template" in q1.doc, q1.template], [["items"], false, false, "individual"]);
   check("unknown fields are dropped", ["evil" in q1.doc, "bogus" in it], [false, false]);
   check("numbers are numbers, money to the cent, code trimmed", [it.qty, it.price, it.code], [2, 12.35, "SHUQ 1"]);
   check("an unknown kind falls back; a warranty not ticked is dropped", [it.kind, it.warranty], ["item", ""]);
@@ -96,6 +112,15 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("individual is one list with no names; earlier sets run together in order",
     [flat.groups.length, flat.groups[0].title, flat.groups[0].items.map((x) => x.code)], [1, "", ["A", "B", "C"]]);
   check("packages keep their names and grouping", quotes.cleanDoc(PACKAGES).groups.map((g) => [g.title, g.items.length]), [["120iB set", 3], ["525iB set", 3]]);
+  const before = quotes.cleanDoc({ template: "packages", groups: PACKAGES.groups.map((g) => ({ title: g.title, items: g.items })) });
+  check("a packages draft from before 23 Dec: still packages, still to pick one from", [before.pickOne, before.groups.map((g) => [g.kind, g.title])],
+    [true, [["package", "120iB set"], ["package", "525iB set"]]]);
+  const mixed = { groups: [G(["A", "B"], { sub: true, title: "Saw set" }), K(["C"], "Trimmer"), G(["D"])] };
+  const m1 = quotes.cleanDoc(mixed);
+  check("items, a named subtotal and a package are kept as they are, however often they are saved",
+    [m1.groups.map((g) => [g.kind, g.title, g.sub, g.items.length]), JSON.stringify(quotes.cleanDoc(m1)) === JSON.stringify(m1)],
+    [[["items", "Saw set", true, 2], ["package", "Trimmer", false, 1], ["items", "", false, 1]], true]);
+  check("a new, empty quotation is an empty list", quotes.cleanDoc({}).groups, []);
   check("a new quotation gets OM's standard terms",
     [q1.doc.terms.warranties, q1.doc.terms.pay, q1.doc.terms.validDays, q1.doc.terms.delivery, q1.doc.terms.lead],
     [[], "C.O.D.", 30, "Ex-Singapore", "As above"]);
@@ -125,7 +150,7 @@ const INDIVIDUAL = { template: "individual", groups: [
   quotes.remove(qw.id);
   check("it is a draft, by its maker, with its total", [q1.status, q1.created_by, q1.total], ["DRAFT", "Carmen", 26.92]);
   const q2 = quotes.save(q1.id, { by: "Chiu Yan", doc: PACKAGES });
-  check("saving packages lists the dearest package", [q2.template, q2.total, q2.updated_by], ["packages", 893.8, "Chiu Yan"]);
+  check("packages to pick from: the list has the dearest", [q2.template, q2.total, q2.updated_by], ["packages", 893.8, "Chiu Yan"]);
   db.prepare("UPDATE sales_quotes SET status = 'IN_AUTOCOUNT', qt_doc_no = 'QT-2612-099' WHERE id = ?").run(q1.id);
   let err = "";
   try { quotes.save(q1.id, { doc: INDIVIDUAL }); } catch (e) { err = `${e.status} ${e.message}`; }
@@ -191,6 +216,8 @@ const INDIVIDUAL = { template: "individual", groups: [
   check("the app knows the two screens and the card", [/"card-sales"/.test(app_), /"sq"/.test(app_), /sales: "card-sales"/.test(app_)], [true, true, true]);
   check("the letterhead is in the app", fs.existsSync(path.join(root, "frontend", "img", "om-letterhead.png")), true);
 
+  check("the Add item window sits below the question box, so \"Leave without adding?\" shows on top", html.indexOf('id="sq-win"') > 0 && html.indexOf('id="sq-win"') < html.indexOf('id="ask-modal"'), true);
+
   console.log("\n-- the printout (quote-print.js itself) --");
   const print = async (doc) => {
     const el = {}, get = (id) => (el[id] = el[id] || { id, addEventListener() {} });
@@ -214,12 +241,18 @@ const INDIVIDUAL = { template: "individual", groups: [
     .test(fs.readFileSync(path.join(root, "frontend", "quote-print.css"), "utf8")), true);
   h = await print({ ...doc([], [""]), customer: { code: "C0112", name: "CASH SALES", cash: 'Tan "Bob" & Sons', addr: ["1 Road", ""] } });
   check("printed as Cash Sales with the name, and safely", [/cust-name">CASH SALES - Tan &quot;Bob&quot; &amp; Sons</.test(h), /cust-addr">1 Road</.test(h)], [true, true]);
-  h = await print({ groups: [{ title: "Old name", items: [{ code: "A", name: "Mower", qty: 1, price: 5, notes: "Ex-stock" }, { code: "B", name: "Gasket", qty: 2, price: 1 }] }] });
+  h = await print({ template: "individual", groups: [{ title: "Old name", items: [{ code: "A", name: "Mower", qty: 1, price: 5, notes: "Ex-stock" }, { code: "B", name: "Gasket", qty: 2, price: 1 }] }] });
   check("individual prints as plain lines: numbers, remarks, no ITEM headings or names",
     [[...h.matchAll(/class="it-no">(\w+)</g)].map((m) => m[1]), /it-info">Ex-stock</.test(h), /pkg-head|ITEM \d|Old name/.test(h), /<span>Subtotal<\/span>/.test(h)],
     [["1", "2"], true, false, true]);
   h = await print(PACKAGES);
-  check("packages still print their names and totals", [(h.match(/class="pkg-no">PACKAGE/g) || []).length, /pkg-name">120iB set</.test(h), (h.match(/pkg-foot"/g) || []).length], [2, true, 2]);
+  check("packages to pick from: compared, each with its own total, no grand total", [(h.match(/class="pkg-no">PACKAGE/g) || []).length, /pkg-name">120iB set</.test(h), (h.match(/pkg-foot"/g) || []).length, /at a glance/.test(h), /Total S\$ 893\.80/.test(h), /Grand total/.test(h)], [2, true, 2, true, true, false]);
+  h = await print({ ...PACKAGES, pickOne: false });
+  check("without the tick: one grand total, and nothing asking them to choose", [/at a glance/.test(h), /Total before GST<\/span><b>S\$ 1,340\.00/.test(h), /Grand total<\/span><span>S\$ 1,460\.60/.test(h)], [false, true, true]);
+  h = await print(mixed);
+  check("items and packages in one list: subtotals where they belong, numbers straight through",
+    [[...h.matchAll(/class="grand">([^<]*)</g)].map((m) => m[1]), [...h.matchAll(/class="it-no">(\w+)</g)].map((m) => m[1]), [...h.matchAll(/pkg-no">([^<]*)</g)].map((m) => m[1])],
+    [["Subtotal - Saw set S$ 20.00", "Subtotal S$ 10.00"], ["1", "2", "3", "4"], ["PACKAGE 1"]]);
   h = await print(doc([], ["", ""]));
   check("spare parts only: no tags, no warranty section, no empty heading", [tagsOf(h), blocks(h), /<h2>Warranty/.test(h)], [[], [], false]);
 

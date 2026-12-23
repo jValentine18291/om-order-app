@@ -1,7 +1,7 @@
 // SALES QUOTATIONS made in the app (John, 21 Dec 2026).
 //
 // The Sales card's "New quotation": a salesperson adds units and parts, a
-// note under each, puts them in packages or sets, and prints the quotation in
+// note under each, one by one or as packages, and prints the quotation in
 // the new design. It is a DRAFT, and only here, until "Save to AutoCount"
 // (23 Dec 2026) makes it a real QT; from then on it is locked here.
 //
@@ -16,7 +16,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS sales_quotes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     status      TEXT NOT NULL DEFAULT 'DRAFT',      -- DRAFT, SENDING (being saved), IN_AUTOCOUNT
-    template    TEXT NOT NULL DEFAULT 'individual', -- individual | packages
+    template    TEXT NOT NULL DEFAULT 'individual', -- 'packages' when the customer picks one package, so total is the dearest
     debtor_code TEXT DEFAULT '',
     customer    TEXT DEFAULT '',
     total       REAL DEFAULT 0,
@@ -100,13 +100,18 @@ function cleanDoc(d) {
   const t = d.terms || {};
   const std = standardTerms();
   const ticked = calc.WARRANTY_IDS.filter((id) => t.warranties.includes(id));
-  const packages = d.template === "packages";
-  const cleaned = (Array.isArray(d.groups) ? d.groups : []).slice(0, 40).map((g) => ({
-    title: str(g && g.title, 200),
-    items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 200).map((it) => cleanItem(it, ticked)),
-  }));
+  // Until 23 Dec 2026 a quotation was all packages, each to choose from, or all
+  // individual items in one unnamed list. Those have no kind on their groups.
+  const given = (Array.isArray(d.groups) ? d.groups : []).slice(0, 40).filter(Boolean);
+  const older = !given.some((g) => g.kind), olderPackages = older && d.template === "packages";
+  const groups = calc.arrange(given.map((g) => ({
+    kind: olderPackages || g.kind === "package" ? "package" : "items",
+    sub: !older && g.sub === true,
+    title: str(g.title, 200),
+    items: (Array.isArray(g.items) ? g.items : []).slice(0, 200).map((it) => cleanItem(it, ticked)),
+  })));
   return {
-    template: packages ? "packages" : "individual",
+    pickOne: d.pickOne === true || olderPackages,
     customer: {
       code: str(c.code, 30).trim(),
       name: str(c.name, 200),
@@ -119,8 +124,7 @@ function cleanDoc(d) {
       tel: str(c.tel, 60),
       email: str(c.email, 120),
     },
-    // Individual is one list, line by line, with no headings.
-    groups: packages ? cleaned : [{ title: "", items: cleaned.flatMap((g) => g.items).slice(0, 200) }],
+    groups,
     terms: {
       warranties: ticked,
       validDays: Math.round(num(t.validDays == null ? 30 : t.validDays, 1, 365)),
@@ -134,7 +138,7 @@ function cleanDoc(d) {
 
 function summaryOf(doc) {
   const t = calc.quoteTotals(doc);
-  return t.packages ? t.to : t.total;
+  return t.pickOne ? t.dearest : t.total;
 }
 
 function row(r) {
@@ -149,7 +153,7 @@ function create({ doc, by }) {
   const info = db.prepare(
     `INSERT INTO sales_quotes (template, debtor_code, customer, total, doc, created_by, updated_by)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(clean.template, clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), str(by, 40));
+  ).run(calc.picksOne(clean) ? "packages" : "individual", clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), str(by, 40));
   return get(Number(info.lastInsertRowid));
 }
 
@@ -181,7 +185,7 @@ function save(id, { doc, by }) {
   db.prepare(
     `UPDATE sales_quotes SET template = ?, debtor_code = ?, customer = ?, total = ?, doc = ?,
             updated_by = ?, updated_at = datetime('now','localtime') WHERE id = ? AND status = 'DRAFT'`
-  ).run(clean.template, clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), Number(id));
+  ).run(calc.picksOne(clean) ? "packages" : "individual", clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), Number(id));
   return get(id);
 }
 

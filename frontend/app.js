@@ -1020,6 +1020,7 @@ function showScreen(name) {
     const cm = $("cs-modal");
     if (cm && cm.style.display !== "none") { cm.style.display = "none"; document.body.style.overflow = ""; }
   }
+  if (name !== "sq" && typeof sqCloseWindow === "function") sqCloseWindow();
   if (name !== "slip") {
     const mm = $("machine-modal");
     if (mm) { mm.style.display = "none"; document.body.style.overflow = ""; }

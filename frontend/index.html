@@ -1305,6 +1305,20 @@
     </div>
   </div>
 
+  <!-- Add item, on a quotation (sales-quote.js). Before #ask-modal, so that
+       its "Leave without adding?" comes up on top. -->
+  <div class="modal-overlay" id="sq-win" style="display:none">
+    <div class="modal-sheet sq-win-sheet">
+      <div class="modal-head">
+        <button class="sq-win-back" id="sq-win-back" type="button" aria-label="Back">&#8592;</button>
+        <div class="sq-win-head"><strong id="sq-win-title"></strong><div class="mm-sub" id="sq-win-sub"></div></div>
+        <button class="modal-x" id="sq-win-x" type="button" aria-label="Close">&#10005;</button>
+      </div>
+      <div class="sq-win-body" id="sq-win-body"></div>
+      <button class="btn-primary sq-win-ok" id="sq-win-ok" type="button"></button>
+    </div>
+  </div>
+
   <!-- The question asked before anything goes to a customer. Filled in by
        confirmAction() in app.js, which also explains why this is a sheet of
        our own rather than a confirm(). -->
