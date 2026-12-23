@@ -6,7 +6,9 @@
 // note box: each line of it prints under the item, the way OM's AutoCount
 // quotations already carry "(Ex-stock available)" and "- Refer to warranty 1".
 //
-// STAGE 1: saved in the app only (salesQuotes.js); nothing goes to AutoCount.
+// A draft lives in the app only (salesQuotes.js). "Save to AutoCount" shows it
+// as AutoCount would hold it, and one more tap makes it a real QT; after that
+// it is shown here and can no longer be changed here.
 // Prices, numbering and totals come from quote-calc.js, shared with the
 // server and the printed quotation.
 //
@@ -44,7 +46,7 @@
       box.innerHTML = quotes.map((q) => `
         <button type="button" class="sq-li" data-sq="${q.id}">
           <span class="sq-li-top"><strong>${esc(q.customer || "No customer yet")}</strong>
-            <span class="sq-pill ${q.status === "DRAFT" ? "sq-draft" : "sq-ac"}">${q.status === "DRAFT" ? "Draft" : esc(q.qt_doc_no)}</span></span>
+            <span class="sq-pill ${q.status === "DRAFT" ? "sq-draft" : "sq-ac"}">${q.status === "DRAFT" ? "Draft" : esc(q.qt_doc_no || "Saving…")}</span></span>
           <span class="sq-li-sub">${q.template === "packages" ? "Packages" : "Individual"} · S$ ${money(q.total)}${q.template === "packages" ? " (dearest package)" : ""}</span>
           <span class="sq-li-sub">${esc(q.updated_by || q.created_by || "")} · ${esc(String(q.updated_at || "").slice(0, 16))}</span>
         </button>`).join("");
@@ -84,7 +86,9 @@
   window.sqOpen = sqOpen;
 
   function load(q) {
+    clearTimeout(sq.timer);
     sq.id = q.id; sq.doc = q.doc; sq.status = q.status; sq.qtDocNo = q.qt_doc_no || "";
+    sq.savedBy = q.saved_by || ""; sq.savedAt = q.saved_at || ""; sq.savingOn = !!q.saving_on; sq.seen = "";
     sq.open = {};
     sq.fold = {};
     if (!sq.doc.groups.length) sq.doc.groups.push({ title: "", items: [] });
@@ -96,11 +100,13 @@
     $("sq-saved").textContent = "Not saved yet…";
     clearTimeout(sq.timer);
     sq.timer = setTimeout(save, 700);
-    const run = $("sq-actest");       // a test run of what it was before the change
+    sq.seen = "";
+    const run = $("sq-actest");       // a check of what it was before the change
     if (run) run.innerHTML = "";
     totals();
   }
   async function save() {
+    if (sq.status !== "DRAFT") return;
     if (sq.saving) { sq.again = true; return; }
     sq.saving = true;
     try {
@@ -123,6 +129,7 @@
   function render() {
     const d = sq.doc;
     title();
+    if (sq.status !== "DRAFT") { $("sq-saved").textContent = ""; $("sq-body").innerHTML = lockedHtml(); totals(); return; }
     $("sq-saved").textContent = "Saved";
     const nums = C.numbering(d);
     $("sq-body").innerHTML = `
@@ -141,11 +148,11 @@
       ${termsHtml()}
       <div class="sq-actions">
         <button type="button" class="btn-primary" data-act="print">Preview and print</button>
-        <button type="button" class="btn-secondary" data-act="actest">AutoCount test run</button>
+        <button type="button" class="btn-secondary" data-act="actest">${sq.savingOn ? "Save to AutoCount…" : "AutoCount test run"}</button>
         <div id="sq-actest"></div>
         <button type="button" class="btn-secondary sq-del" data-act="delete">Delete this draft</button>
       </div>
-      <p class="nsm-hint">Saved in the app as you type. The test run only looks: nothing is saved to AutoCount yet.</p>`;
+      <p class="nsm-hint">${sq.savingOn ? "Saved in the app as you type. \"Save to AutoCount\" shows you what will go in first, and asks." : "Saved in the app as you type. The test run only looks: nothing is saved to AutoCount."}</p>`;
     totals();
     fillHints();
   }
@@ -153,6 +160,24 @@
   function title() {
     const name = C.customerName(sq.doc.customer);
     $("sq-title").textContent = name ? `Quotation · ${name}` : "New quotation";
+  }
+
+  // In AutoCount: to look at and print. Changes are made in AutoCount, whose
+  // copy is the real one from here on.
+  function lockedHtml() {
+    const d = sq.doc, c = d.customer, nums = C.numbering(d), pk = d.template === "packages";
+    const line = (it, no) => `<tr class="item"><td>${esc(no)}</td><td><code>${esc(it.code)}</code><br>${esc(it.name)}${it.notes ? `<div class="sq-lk-note">${esc(it.notes).replace(/\n/g, "<br>")}</div>` : ""}</td>
+      <td>${it.qty} ${esc(it.uom)}</td><td>${it.kind === "free" ? "FREE" : money(C.lineAmount(it))}${it.kind === "optional" ? "<br>optional" : ""}</td></tr>`;
+    return `${sq.status === "SENDING"
+      ? `<div class="sq-ac-warn"><strong>Being saved to AutoCount.</strong> Open it again in a minute to see its number. Do not make it again.</div>`
+      : `<div class="sq-ac-ok sq-lk"><strong>In AutoCount as ${esc(sq.qtDocNo)}</strong>${sq.savedBy ? `Saved by ${esc(sq.savedBy)}, ${esc(sq.savedAt.slice(0, 16))}. ` : ""}To change it, change it in AutoCount.</div>`}
+      <div class="sq-sec"><h3>Customer</h3><div class="sq-cust"><strong>${esc(C.customerName(c))}</strong> <span class="sq-code">${esc(c.code)}</span>
+        ${c.addr.length ? `<div class="sq-addr">${c.addr.map(esc).join("<br>")}</div>` : ""}
+        ${[c.attn, c.tel, c.email].filter(Boolean).length ? `<div class="sq-addr">${[c.attn, c.tel, c.email].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</div></div>
+      ${d.groups.map((g, gi) => (g.items.length ? `<div class="sq-sec">${pk ? `<h3>Package ${gi + 1}${g.title ? " · " + esc(g.title) : ""}</h3>` : "<h3>Items</h3>"}
+        <div class="sq-ac-lines sq-lk-lines"><table><tbody>${g.items.map((it, ii) => line(it, nums[gi][ii])).join("")}</tbody></table></div></div>` : "")).join("")}
+      <div class="sq-sec"><h3>Totals</h3><div id="sq-totals"></div></div>
+      ${sq.status === "SENDING" ? "" : `<div class="sq-actions"><button type="button" class="btn-primary" data-act="print">Preview and print</button></div>`}`;
   }
 
   function customerHtml() {
@@ -475,10 +500,18 @@
       case "actest": {
         const box = $("sq-actest");
         box.innerHTML = `<p class="nsm-hint">Checking with AutoCount…</p>`;
-        try { await saveNow(); box.innerHTML = testRunHtml(await api(`/api/sales-quotes/${sq.id}/autocount-preview`, { headers: hdrs() })); }
-        catch (err) { box.innerHTML = `<div class="sq-ac-bad">${esc(err.message)}</div>`; }
+        sq.seen = "";
+        try {
+          await saveNow();
+          const id = sq.id, r = await api(`/api/sales-quotes/${id}/autocount-preview`, { headers: hdrs() });
+          if (sq.id !== id) return;                 // another quotation is open by now
+          sq.seen = r.ok && r.saving_on && !r.cannot_save ? r.seen : "";
+          sq.net = r.totals.net;
+          box.innerHTML = testRunHtml(r);
+        } catch (err) { box.innerHTML = `<div class="sq-ac-bad">${esc(err.message)}</div>`; }
         break;
       }
+      case "acsave": return saveToAutoCount(b);
       case "delete":
         if (!(await confirmAction({ title: "Delete this draft quotation?", sub: "It cannot be brought back.", ok: "Delete" }))) return;
         try {
@@ -491,14 +524,40 @@
     }
   });
 
-  // ---- The test run: the quotation as AutoCount would show it ------------
+  // ---- Save to AutoCount --------------------------------------------------
+
+  // What was just checked, and only that: the server refuses if the quotation
+  // has changed since (a colleague may have it open too).
+  async function saveToAutoCount(b) {
+    if (!sq.seen || sq.sending) return;
+    const id = sq.id;
+    if (!(await confirmAction({ title: "Save to AutoCount?",
+      sub: `This makes a real quotation for ${C.customerName(sq.doc.customer)}, S$ ${money(sq.net)} with GST.`,
+      detail: "After this it can only be changed in AutoCount.", ok: "Save to AutoCount" }))) return;
+    if (sq.id !== id || !sq.seen || sq.sending) return;   // changed, or another one opened, meanwhile
+    sq.sending = true; b.disabled = true; b.textContent = "Saving to AutoCount…";
+    try {
+      const r = await api(`/api/sales-quotes/${id}/save-to-autocount`, { method: "POST", headers: hdrs(), body: JSON.stringify({ seen: sq.seen }) });
+      toast(`Saved to AutoCount as ${r.doc_no}`, "ok");
+      if (sq.id === id) { load(r.quote); render(); window.scrollTo(0, 0); }
+    } catch (err) {
+      if (sq.id !== id) return toast(err.message, "err");
+      // Where it stands now, from the server: a draft still, or not known yet.
+      try { const q = await api(`/api/sales-quotes/${id}`); if (q.status !== "DRAFT") { load(q); render(); toast(err.message, "err"); return; } } catch (_) { /* say what is known */ }
+      sq.seen = "";
+      const box = $("sq-actest");
+      if (box) box.innerHTML = `<div class="sq-ac-bad">${esc(err.message)}</div>`;
+    } finally { sq.sending = false; }
+  }
+
+  // ---- The check: the quotation as AutoCount would show it ----------------
 
   function testRunHtml(r) {
     const list = (cls, title, a) => (a.length ? `<div class="${cls}"><strong>${title}</strong><ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "");
     const h = r.header, kv = (k, v) => (v ? `<div><span>${k}</span><b>${esc(v)}</b></div>` : "");
     return `<div class="sq-ac-run">
-      <h3>Test run <span class="sq-pill">Nothing was saved</span></h3>
-      ${r.ok ? `<div class="sq-ac-ok">AutoCount would take it, as <strong>${esc(r.doc_no)}</strong>.</div>` : list("sq-ac-bad", "To fix first", r.problems)}
+      <h3>${r.saving_on ? "Check before saving" : "Test run"} <span class="sq-pill">Nothing saved yet</span></h3>
+      ${r.ok ? `<div class="sq-ac-ok">${r.saving_on ? "Ready. It will be" : "AutoCount would take it, as"} <strong>${esc(r.doc_no)}</strong>${r.saving_on ? ", or the next number if a colleague saves one first" : ""}.</div>` : list("sq-ac-bad", "To fix first", r.problems)}
       ${list("sq-ac-warn", "Worth a look", r.warnings)}
       ${r.rows.length ? `<div class="sq-ac-kv">${kv("Customer", `${h.DebtorCode} ${h.DebtorName}`)}${kv("Address", [h.InvAddr1, h.InvAddr2, h.InvAddr3, h.InvAddr4].filter(Boolean).join(", "))}${kv("Attention", h.Attention)}${kv("Phone", h.Phone1)}
         ${kv("Sales agent", h.SalesAgent || "(none)")}${kv("AutoCount login", h.CreatedUserID)}${kv("Payment", h.UDF_PayTerm)}${kv("Validity", h.UDF_QValidity)}${kv("Delivery", h.UDF_DelTerm)}${kv("Lead time", h.UDF_DelLTime)}
@@ -506,6 +565,7 @@
       <div class="sq-ac-lines"><table><tbody>${r.rows.map((x) => `<tr class="${x.DtlType === "S" ? "sub" : x.ItemCode ? "item" : ""}"><td>${esc(x.Numbering || "")}</td><td>${x.ItemCode ? `<code>${esc(x.ItemCode)}</code><br>` : ""}${esc(x.Description || "")}&nbsp;</td><td>${x.ItemCode ? `${x.Qty} ${esc(x.UOM)}` : ""}</td><td>${x.ItemCode || x.DtlType === "S" ? money(x.SubTotal) : ""}${x.Discount ? "<br>" + esc(x.Discount) + " off" : ""}</td></tr>`).join("")}</tbody></table></div>
       <div class="sq-trow"><span>Total in AutoCount</span><b>S$ ${money(r.totals.ex_tax)} + ${money(r.totals.tax)} GST = ${money(r.totals.net)}</b></div>
       ${sq.doc.template === "packages" ? `<p class="nsm-hint">AutoCount adds all the packages together. The printed quotation does not.</p>` : ""}` : ""}
+      ${!r.saving_on || !r.ok ? "" : r.cannot_save ? `<div class="sq-ac-warn">${esc(r.cannot_save)}</div>` : `<button type="button" class="btn-primary sq-ac-save" data-act="acsave">Save to AutoCount</button>`}
     </div>`;
   }
 
@@ -590,4 +650,28 @@
     const nq = $("sq-item-q");
     if (nq) nq.focus();
   }
+
+  // ---- The switch, on the Admin card ---------------------------------------
+  // Whether anybody can save quotations to AutoCount at all. Off until an
+  // admin turns it on; the server checks who is asking.
+  const tile = $("home-qtsave");
+  let savingOn = false;
+  const showState = () => { $("home-qtsave-state").textContent = savingOn ? "Saving is ON. Tap to turn it off" : "Saving is off. Tap to turn it on"; };
+  window.showQuoteSaving = async function (admin) {
+    if (!tile) return;
+    tile.style.display = admin ? "flex" : "none";
+    if (!admin) return;
+    try { savingOn = !!(await api("/api/sales-quotes/saving")).on; showState(); } catch (_) { /* as it was */ }
+  };
+  if (tile) tile.addEventListener("click", async () => {
+    const on = !savingOn;
+    if (!(await confirmAction({ title: on ? "Let the app save quotations to AutoCount?" : "Stop saving quotations to AutoCount?",
+      sub: on ? "Sales will be able to turn a finished quotation into a real one in AutoCount." : "Quotations can still be made and printed as drafts. Those already in AutoCount stay there.",
+      ok: on ? "Turn on" : "Turn off" }))) return;
+    try {
+      savingOn = !!(await api("/api/sales-quotes/saving", { method: "POST", headers: hdrs(), body: JSON.stringify({ on }) })).on;
+      showState();
+      toast(savingOn ? "Saving to AutoCount is on" : "Saving to AutoCount is off", "ok");
+    } catch (e) { toast(e.message, "err"); }
+  });
 })();

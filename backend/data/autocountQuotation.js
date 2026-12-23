@@ -2,9 +2,9 @@
 // ============================================================================
 // A quotation from the Sales card, as the QT document AutoCount would hold.
 //
-// STAGE 2, STEP 1 (John, 22 Dec 2026): THE TEST RUN. This file builds every
-// row and checks it against AutoCount, and stops there. There is no INSERT or
-// UPDATE in it: the saving is the next step, after John has seen this.
+// THE TEST RUN (John, 22 Dec 2026). This file builds every row and checks it
+// against AutoCount, and stops there: there is no INSERT or UPDATE in it. The
+// saving is in autocountQuotationSave.js, and saves exactly what this builds.
 //
 // Everything below was read off OM's own quotations - all 133 since October
 // 2026, column by column - not assumed:
@@ -50,19 +50,24 @@ const PEOPLE = {
 };
 
 // ---- The number -------------------------------------------------------------
-async function nextNumber(query, when) {
+// { lock: true } holds the counter's row until the save is finished, so nobody
+// can take the same number meanwhile. The test run only looks.
+const FORMAT = "QT-{@yyMM}-<000>";
+async function nextNumber(query, when, { lock = false } = {}) {
   const yy = String(when.getFullYear()).slice(2), mm = String(when.getMonth() + 1).padStart(2, "0");
   const prefix = `QT-${yy}${mm}-`;
   const [row] = await query(
-    `SELECT y.M${when.getMonth() + 1}NextNumber AS n
-       FROM DocNoFormatYearlyNumber y JOIN DocNoFormat f ON f.Name = y.Name
+    `SELECT y.AutoKey AS k, f.Format AS f, y.M${when.getMonth() + 1}NextNumber AS n
+       FROM DocNoFormatYearlyNumber y ${lock ? "WITH (UPDLOCK, HOLDLOCK) " : ""}JOIN DocNoFormat f ON f.Name = y.Name
       WHERE f.DocType = 'QT' AND f.IsDefault = 'T' AND y.Year = @y`, { y: when.getFullYear() });
   // "048R" and "012R2" are revisions: they hold number 48 and 12.
   const used = await query("SELECT DocNo FROM QT WHERE DocNo LIKE @p", { p: `${prefix}%` });
   const highest = used.reduce((m, r) => Math.max(m, parseInt(String(r.DocNo).slice(prefix.length), 10) || 0), 0);
   if (!row || !(Number(row.n) > 0)) return { docNo: "", counter: null, highest };
   const n = Math.max(Number(row.n), highest + 1);
-  return { docNo: prefix + String(n).padStart(3, "0"), counter: Number(row.n), highest, next: n + 1 };
+  // Somebody has changed how AutoCount numbers quotations: stop, not guess.
+  if (row.f !== FORMAT) return { docNo: "", counter: Number(row.n), highest, why: `AutoCount now numbers quotations as ${row.f}, which the app does not know.` };
+  return { docNo: prefix + String(n).padStart(3, "0"), counter: Number(row.n), highest, next: n + 1, key: row.k };
 }
 
 // ---- Fitting the customer's details into AutoCount's fields -------------------
@@ -188,7 +193,7 @@ async function build(quote, { who = "", today = new Date(), query = liveQuery } 
   });
 
   const number = await nextNumber(query, date);
-  if (!number.docNo) stop("AutoCount's quotation counter could not be read.");
+  if (!number.docNo) stop(number.why || "AutoCount's quotation counter could not be read.");
   const t = doc.terms, valid = new Date(date); valid.setDate(valid.getDate() + t.validDays);
   const [a1, a2, a3, a4] = fitAddress(c.addr, warn);
   const net = money(total + totalTax);
@@ -225,6 +230,11 @@ async function preflight(b, query = liveQuery) {
   await has("SELECT 1 AS x FROM Terms WHERE DisplayTerm = @v", b.header.DisplayTerm, `AutoCount has no term ${b.header.DisplayTerm}.`);
   await has("SELECT 1 AS x FROM TaxType WHERE TaxType = @v", b.rows[0] && b.rows[0].TaxType, `AutoCount has no tax type ${b.rows[0] && b.rows[0].TaxType}.`);
   if (b.number.docNo && (await query("SELECT 1 AS x FROM QT WHERE DocNo = @v", { v: b.number.docNo })).length) out.push(`${b.number.docNo} is already used.`);
+  // The SQL login the app itself uses, which has nothing to do with whose
+  // name goes on the document.
+  const [may] = await query(`SELECT HAS_PERMS_BY_NAME('QT', 'OBJECT', 'INSERT') AS a, HAS_PERMS_BY_NAME('QTDTL', 'OBJECT', 'INSERT') AS b,
+    HAS_PERMS_BY_NAME('DocNoFormatYearlyNumber', 'OBJECT', 'UPDATE') AS c, HAS_PERMS_BY_NAME('Registry', 'OBJECT', 'UPDATE') AS d`);
+  if (may && [may.a, may.b, may.c, may.d].some((x) => x === 0)) out.push("The app's own database login is not allowed to save quotations.");
   // Every column must exist, every required one be filled, every text fit.
   const cols = await query(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c, IS_NULLABLE AS n, COLUMN_DEFAULT AS d, DATA_TYPE AS y, CHARACTER_MAXIMUM_LENGTH AS w

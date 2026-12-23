@@ -27,6 +27,7 @@ backend/price-updates.log
 backend/location-updates.log
 backend/whatsapp-sends.log
 backend/autocount-orders.log
+backend/autocount-quotations.log
 *.log
 
 # Dependencies (restored by npm install)

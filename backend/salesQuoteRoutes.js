@@ -1,11 +1,14 @@
 // SALES QUOTATIONS - the routes behind the Sales card (21 Dec 2026).
-// See salesQuotes.js for what a quotation is, and why stage 1 keeps it here.
+// See salesQuotes.js for what a quotation is.
 //
-// AutoCount is only READ here: items to add, their pictures and last quoted
+// AutoCount is READ here - and written in one place, "Save to AutoCount"
+// (23 Dec 2026), through data/autocountQuotationSave.js. Reads: items to add, their pictures and last quoted
 // price, and the customer's address and terms. Reads are on wherever Stock
 // Watch's are (stockWatchRoutes.enabled): the server, or a test copy with
 // STOCK_WATCH=autocount.
+const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const quotes = require("./salesQuotes");
+const FN = require("../frontend/app-functions.js");
 const { enabled } = require("./stockWatchRoutes");
 
 function who(req) {
@@ -17,7 +20,49 @@ const fail = (res, e, where) => {
   res.status(e.status || 500).json({ error: e.status ? e.message : "Could not do that. Try again in a minute." });
 };
 
-function register(app, { query: q } = {}) {
+// Every attempt, saved or not, in plain text beside the app: AutoCount's own
+// audit trail does not see a document written this way.
+function logSave(id, outcome, detail, by) {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0"), flat = (s) => String(s || "").split(/[\s|]+/).join(" ").trim();
+  const at = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  const file = process.env.OM_QT_LOG || path.join(__dirname, "autocount-quotations.log");
+  try { fs.appendFileSync(file, `${at} | ${id} | ${outcome} | ${flat(detail)} | ${flat(by)}\n`); }
+  catch (e) { console.error("[autocount-quotations log]", e.message); }
+}
+
+// Why this person cannot save to AutoCount just now, or "".
+//
+// Signed in, always, even while signing in is optional: a real document
+// carries their name. And only on the live server (ITEMS_SOURCE=autocount): a
+// test copy of the database brings the switch with it, turned on, and must
+// never put its trial quotations into the real AutoCount.
+function cannotSave(req) {
+  if (!quotes.savingOn()) return "Saving quotations to AutoCount is switched off.";
+  if ((process.env.ITEMS_SOURCE || "").toLowerCase() !== "autocount") return "This is a test copy of the app. It never saves to AutoCount.";
+  if (!req.user) return "Sign in with your 6-digit code to save to AutoCount.";
+  if (!FN.functionsFor(req.user).includes("qtnew")) return "Your login does not include quotations.";
+  return "";
+}
+
+function register(app, { query: q, writer: w } = {}) {
+  const writer = () => w || require("./data/autocountQuotationSave");
+  const busy = new Set();            // being saved by this server, this moment
+
+  // A quotation left at SENDING: the server stopped, or AutoCount's answer
+  // never came. Ask AutoCount whether it has it, and only then decide.
+  async function settle(quote) {
+    if (!quote || quote.status !== "SENDING" || busy.has(quote.id)) return quote;
+    try {
+      const there = await writer().findByGuid(quote.ac_guid);
+      if (there) {
+        logSave(quote.id, "FOUND", `${there.doc_no} was saved after all`, quote.updated_by);
+        return quotes.landed(quote.id, { docNo: there.doc_no, docKey: there.doc_key, by: "" });
+      }
+      logSave(quote.id, "NOT SAVED", "AutoCount does not have it; a draft again", quote.updated_by);
+      return quotes.release(quote.id);
+    } catch (e) { console.error("[sales-quotes] settle:", e.message); return quote; }
+  }
+
   const query = (...a) => (q || require("./data/autocountConnection").query)(...a);
   const needAutoCount = (res) => {
     if (enabled()) return false;
@@ -31,14 +76,14 @@ function register(app, { query: q } = {}) {
     catch (e) { fail(res, e, "list"); }
   });
 
-  app.get("/api/sales-quotes/:id(\\d+)", (req, res) => {
-    const q = quotes.get(req.params.id);
+  app.get("/api/sales-quotes/:id(\\d+)", async (req, res) => {
+    const q = await settle(quotes.get(req.params.id));
     if (!q) return res.status(404).json({ error: "That quotation no longer exists." });
-    res.json(q);
+    res.json({ ...q, saving_on: quotes.savingOn() });
   });
 
   app.post("/api/sales-quotes", (req, res) => {
-    try { res.json(quotes.create({ doc: req.body && req.body.doc, by: who(req) })); }
+    try { res.json({ ...quotes.create({ doc: req.body && req.body.doc, by: who(req) }), saving_on: quotes.savingOn() }); }
     catch (e) { fail(res, e, "create"); }
   });
 
@@ -151,8 +196,53 @@ function register(app, { query: q } = {}) {
     try {
       const quote = quotes.get(req.params.id);
       if (!quote) return res.status(404).json({ error: "That quotation no longer exists." });
-      res.json(await require("./data/autocountQuotation").dryRun(quote, { who: who(req), query }));
+      const run = await require("./data/autocountQuotation").dryRun(quote, { who: who(req), query });
+      res.json({ ...run, seen: quotes.fingerprint(quote), saving_on: quotes.savingOn(), cannot_save: cannotSave(req) });
     } catch (e) { fail(res, e, "test run"); }
+  });
+
+  // SAVE TO AUTOCOUNT: the quotation the person has just looked at becomes a
+  // real QT. `seen` is the word the test run gave for that exact version.
+  app.post("/api/sales-quotes/:id(\\d+)/save-to-autocount", async (req, res) => {
+    const no = cannotSave(req), by = who(req);
+    if (no) return res.status(403).json({ error: no });
+    const quote = await settle(quotes.get(req.params.id));
+    if (!quote) return res.status(404).json({ error: "That quotation no longer exists." });
+    if (quote.status === "IN_AUTOCOUNT") return res.status(409).json({ error: `It is already in AutoCount as ${quote.qt_doc_no}.`, quote });
+    if (quote.status !== "DRAFT") return res.status(409).json({ error: "It is being saved to AutoCount already. Open it again in a minute." });
+    if (!(req.body && req.body.seen) || req.body.seen !== quotes.fingerprint(quote)) {
+      return res.status(409).json({ error: "The quotation has changed since you checked it. Check it again, then save." });
+    }
+    const guid = crypto.randomUUID().toUpperCase();
+    if (!quotes.claim(quote.id, { guid })) return res.status(409).json({ error: "It is being saved to AutoCount already. Open it again in a minute." });
+    busy.add(quote.id);
+    try {
+      const out = await writer().save(quote, { who: by, guid });
+      const saved = quotes.landed(quote.id, { docNo: out.doc_no, docKey: out.doc_key, by });
+      logSave(quote.id, "SAVED", `${out.doc_no} ${saved.customer} ${out.totals.net.toFixed(2)} (DocKey ${out.doc_key}, ${out.lines} lines, login ${out.login})`, by);
+      return res.json({ ok: true, doc_no: out.doc_no, quote: { ...saved, saving_on: true } });
+    } catch (e) {
+      console.error("[sales-quotes] save to AutoCount:", e.message);
+      logSave(quote.id, "FAILED", e.message, by);
+      busy.delete(quote.id);
+      // Refused before anything was sent, or not known: AutoCount says which.
+      const after = e.notSaved ? quotes.release(quote.id) : await settle(quotes.get(quote.id));
+      if (after.status === "IN_AUTOCOUNT") return res.json({ ok: true, doc_no: after.qt_doc_no, quote: { ...after, saving_on: true } });
+      if (after.status === "SENDING") {
+        return res.status(502).json({ error: "Lost contact with AutoCount while saving, so it may or may not have gone in. Do not make it again: open this quotation in a few minutes and the app will check.", quote: after });
+      }
+      return res.status(e.status || 502).json({ error: e.notSaved ? e.message : "AutoCount did not take it, and nothing was saved. Try again in a minute. If it happens again, tell John.", problems: e.problems || [] });
+    } finally { busy.delete(quote.id); }
+  });
+
+  // The switch, on the Admin card. Anyone may see it; only an admin, signed
+  // in, may turn it.
+  app.get("/api/sales-quotes/saving", (req, res) => res.json({ on: quotes.savingOn() }));
+  app.post("/api/sales-quotes/saving", (req, res) => {
+    if (!req.user || !FN.isAdmin(req.user)) return res.status(req.user ? 403 : 401).json({ error: req.user ? "Only an admin can do this." : "Sign in as an admin first." });
+    const on = quotes.setSaving(!!(req.body && req.body.on === true));
+    logSave("-", on ? "SWITCHED ON" : "SWITCHED OFF", "Saving quotations to AutoCount", who(req));
+    res.json({ on });
   });
 
   // The customer, for the quotation's "Prepared for" and its payment term.

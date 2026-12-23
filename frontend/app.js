@@ -919,6 +919,7 @@ function applyRoleToHome() {
   const people = $("home-people");
   const adminJob = !!(window.OM_FUNCTIONS && OM_FUNCTIONS.isAdmin(meForRules()));
   if (people) people.style.display = (adminJob && !!authToken()) ? "flex" : "none";
+  if (typeof showQuoteSaving === "function") showQuoteSaving(adminJob && !!authToken());
   const note = $("admin-signin-note");
   if (note) note.style.display = (adminJob && !authToken()) ? "" : "none";
   // The common jobs, John's alone - and NOT behind the login switch the way

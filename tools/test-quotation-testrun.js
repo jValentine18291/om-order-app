@@ -24,10 +24,10 @@ function check(what, got, want) {
 const state = { counter: 29, numbers: ["QT-2612-028", "QT-2612-006R"], tax: "SR9" };
 let notSelect = 0;
 async function query(sql, p = {}) {
-  if (!/^\s*SELECT\b/i.test(sql) || /\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(sql)) { notSelect++; throw new Error("not a SELECT"); }
+  if (!/^\s*SELECT\b/i.test(sql) || /\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(sql.replace(/'[^']*'/g, ""))) { notSelect++; throw new Error("not a SELECT"); }
   if (/FROM Debtor/.test(sql)) return p.a === "NOPE" ? [] : [{ AccNo: p.a, CompanyName: "ECOCARE", DisplayTerm: "C.O.D", TaxType: state.tax, Fax1: "1", IsActive: "T" }];
   if (/FROM Item i JOIN ItemUOM/.test(sql)) return Object.values(p).filter((c) => c !== "GONE").map((c) => ({ ItemCode: c, BaseUOM: c[0] === "U" ? "UN" : "PC", Desc2: "", IsActive: "T", UOM: c[0] === "U" ? "UN" : "PC", Rate: 1 }));
-  if (/DocNoFormatYearlyNumber/.test(sql)) return state.counter ? [{ n: state.counter }] : [];
+  if (/DocNoFormatYearlyNumber/.test(sql)) return state.counter ? [{ n: state.counter, k: "226", f: state.format || "QT-{@yyMM}-<000>" }] : [];
   if (/SELECT DocNo FROM QT/.test(sql)) return state.numbers.map((DocNo) => ({ DocNo }));
   if (/FROM QT WHERE DocNo/.test(sql)) return state.numbers.includes(p.v) ? [{ x: 1 }] : [];
   if (/INFORMATION_SCHEMA/.test(sql)) return cols;
@@ -60,11 +60,12 @@ const say = (r) => [r.Numbering || "", r.ItemCode || "", r.Description || "", ..
   check("John's agent, under Iris's login as he works; valid 30 days", [r.header.SalesAgent, r.header.CreatedUserID, r.header.UDF_QValidity, r.header.UDF_ValidDate.getDate()], ["John", "PUR01", "30 Days", 21]);
 
   console.log("\n-- the number --");
-  check("AutoCount's counter says 29 and 28 is the last one used", r.number, { docNo: "QT-2612-029", counter: 29, highest: 28, next: 30 });
+  check("AutoCount's counter says 29 and 28 is the last one used", r.number, { docNo: "QT-2612-029", counter: 29, highest: 28, next: 30, key: "226" });
   state.numbers = ["QT-2612-031R"]; check("a revision holds its number, and a counter left behind is passed", (await run(quote(pk))).doc_no, "QT-2612-032");
   state.counter = 40; check("a counter further on is followed", (await run(quote(pk))).doc_no, "QT-2612-040");
   state.counter = 0; check("no counter: refused, never guessed", (await run(quote(pk))).problems, ["AutoCount's quotation counter could not be read."]);
   state.counter = 29; state.numbers = ["QT-2612-028"];
+  state.format = "Q-<0000>"; check("numbered another way: refused, never guessed", (await run(quote(pk))).problems.length, 1); state.format = "";
 
   console.log("\n-- free, optional, and the total --");
   r = await run(quote({ groups: [{ items: [I("UHUQ X", 79.5), I("SHUQ F", 325, { qty: 2, kind: "free" }), I("SHUQ O", 660, { kind: "optional" })] }] }));
@@ -101,7 +102,7 @@ const say = (r) => [r.Numbering || "", r.ItemCode || "", r.Description || "", ..
 
   console.log("\n-- nothing is written --");
   const src = fs.readFileSync(path.join(root, "backend", "data", "autocountQuotation.js"), "utf8").replace(/\/\/.*$/gm, "");
-  check("no write in the file, and none was asked for", [/\b(INSERT INTO|UPDATE \w|DELETE FROM|inTransaction|execute)\b/.test(src), notSelect], [false, 0]);
+  check("no write in the test run's file, and none was asked for", [/\b(INSERT INTO|UPDATE \w|DELETE FROM|inTransaction|execute)\b/.test(src), notSelect], [false, 0]);
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

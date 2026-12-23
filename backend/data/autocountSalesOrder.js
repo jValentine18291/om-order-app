@@ -798,4 +798,4 @@ async function createSalesOrder(payload, { dryRun = false } = {}) {
 
 module.exports = { createSalesOrder, buildRows, missingRequired, nextKey, reserveKeys, nextDocNo, writebackEnabled, keyedRows, KEY_TABLES, KEY_REG_ID,
   // Shared with the quotation (autocountQuotation.js).
-  clean, noteLines, guid };
+  clean, noteLines, guid, insertSql };

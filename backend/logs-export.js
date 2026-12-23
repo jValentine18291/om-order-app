@@ -235,6 +235,14 @@ async function buildLogsWorkbook(db) {
     return [when(f[0]), dash(f[1] || ""), dash(f[2] || ""), dash(f.slice(3).join(" | "))];
   })));
 
+  // "when | quotation | outcome | detail | who" - the Sales card's, into AutoCount
+  sheet(wb, "Quotations saved", [
+    ["When", 18, "date"], ["App no.", 9], ["Outcome", 16], ["Detail", 90, "wrap"], ["By", 12],
+  ], newestFirst(readLog("autocount-quotations.log").map((l) => {
+    const f = pipe(l);
+    return [when(f[0]), dash(f[1] || ""), dash(f[2] || ""), dash(f[3] || ""), dash(f[4] || "")];
+  })));
+
   // "when | source | item | tier | old -> new | who | outcome"
   const arrow = (s) => { const [a, b] = String(s || "").split(" -> "); return [dash(a || ""), dash(b || "")]; };
   sheet(wb, "Prices", [

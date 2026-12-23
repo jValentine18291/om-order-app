@@ -2,31 +2,37 @@
 //
 // The Sales card's "New quotation": a salesperson adds units and parts, a
 // note under each, puts them in packages or sets, and prints the quotation in
-// the new design. STAGE 1 keeps it here only - nothing goes to AutoCount.
-// Stage 2 adds "Save to AutoCount", which creates the real QT.
+// the new design. It is a DRAFT, and only here, until "Save to AutoCount"
+// (23 Dec 2026) makes it a real QT; from then on it is locked here.
 //
 // One row per quotation; the quotation itself is one JSON document (`doc`),
 // because it is edited as a whole and printed as a whole. The few things a
 // list needs - customer, total, who, when - sit beside it in columns.
+const crypto = require("crypto");
 const db = require("./db");
 const calc = require("../frontend/quote-calc.js");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS sales_quotes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    status      TEXT NOT NULL DEFAULT 'DRAFT',      -- DRAFT, then (stage 2) IN_AUTOCOUNT
+    status      TEXT NOT NULL DEFAULT 'DRAFT',      -- DRAFT, SENDING (being saved), IN_AUTOCOUNT
     template    TEXT NOT NULL DEFAULT 'individual', -- individual | packages
     debtor_code TEXT DEFAULT '',
     customer    TEXT DEFAULT '',
     total       REAL DEFAULT 0,
     doc         TEXT NOT NULL,
-    qt_doc_no   TEXT DEFAULT '',                    -- AutoCount's QT number, stage 2
+    qt_doc_no   TEXT DEFAULT '',                    -- AutoCount's QT number
     created_by  TEXT DEFAULT '',
     created_at  TEXT DEFAULT (datetime('now','localtime')),
     updated_by  TEXT DEFAULT '',
     updated_at  TEXT DEFAULT (datetime('now','localtime'))
   );
 `);
+// Added 23 Dec 2026, for Save to AutoCount. ac_guid is chosen before AutoCount
+// is asked, so a save whose answer never came back can be looked up.
+for (const [name, type] of [["ac_guid", "TEXT DEFAULT ''"], ["ac_doc_key", "INTEGER"], ["saved_by", "TEXT DEFAULT ''"], ["saved_at", "TEXT DEFAULT ''"]]) {
+  if (!db.prepare("PRAGMA table_info(sales_quotes)").all().some((c) => c.name === name)) db.exec(`ALTER TABLE sales_quotes ADD COLUMN ${name} ${type}`);
+}
 
 // What a new quotation starts with (John, 21-22 Dec 2026). The warranties and
 // the payment terms to choose from are in quote-calc.js, shared with the
@@ -158,16 +164,23 @@ function list({ limit = 100 } = {}) {
   ).all(Math.max(1, Math.min(500, Number(limit) || 100)));
 }
 
-// Refused once the quotation is in AutoCount (stage 2): from then on
+function locked(cur) {
+  const e = new Error(cur.status === "SENDING" ? "This quotation is being saved to AutoCount."
+    : `This quotation is in AutoCount as ${cur.qt_doc_no}. Change it there.`);
+  e.status = 409;
+  return e;
+}
+
+// Refused once the quotation is in AutoCount: from then on
 // AutoCount's copy is the real one, and a change here would quietly differ.
 function save(id, { doc, by }) {
   const cur = get(id);
   if (!cur) { const e = new Error("That quotation no longer exists."); e.status = 404; throw e; }
-  if (cur.status !== "DRAFT") { const e = new Error(`This quotation is in AutoCount as ${cur.qt_doc_no}. Change it there.`); e.status = 409; throw e; }
+  if (cur.status !== "DRAFT") throw locked(cur);
   const clean = cleanDoc(doc);
   db.prepare(
     `UPDATE sales_quotes SET template = ?, debtor_code = ?, customer = ?, total = ?, doc = ?,
-            updated_by = ?, updated_at = datetime('now','localtime') WHERE id = ?`
+            updated_by = ?, updated_at = datetime('now','localtime') WHERE id = ? AND status = 'DRAFT'`
   ).run(clean.template, clean.customer.code, calc.customerName(clean.customer), summaryOf(clean), JSON.stringify(clean), str(by, 40), Number(id));
   return get(id);
 }
@@ -177,8 +190,44 @@ function remove(id) {
   const cur = get(id);
   if (!cur) return { ok: true };
   if (cur.status !== "DRAFT") { const e = new Error("Only a draft can be deleted."); e.status = 409; throw e; }
-  db.prepare("DELETE FROM sales_quotes WHERE id = ?").run(Number(id));
+  db.prepare("DELETE FROM sales_quotes WHERE id = ? AND status = 'DRAFT'").run(Number(id));
   return { ok: true };
 }
 
-module.exports = { create, get, list, save, remove, cleanDoc, standardTerms };
+// ---- Save to AutoCount ------------------------------------------------------
+// What the test run showed, in a word. The save must bring the same word back,
+// so nobody saves a version they have not looked at - a colleague may have the
+// same draft open.
+function fingerprint(quote) {
+  return crypto.createHash("sha256").update(JSON.stringify(quote.doc)).digest("hex").slice(0, 20);
+}
+
+// Take the quotation for saving. One UPDATE decides it: of two people (or two
+// taps) only one can turn a DRAFT into SENDING.
+function claim(id, { guid }) {
+  return db.prepare("UPDATE sales_quotes SET status = 'SENDING', ac_guid = ? WHERE id = ? AND status = 'DRAFT'")
+    .run(guid, Number(id)).changes === 1;
+}
+function landed(id, { docNo, docKey, by }) {
+  db.prepare(`UPDATE sales_quotes SET status = 'IN_AUTOCOUNT', qt_doc_no = ?, ac_doc_key = ?, saved_by = CASE WHEN ? <> '' THEN ? ELSE updated_by END,
+      saved_at = datetime('now','localtime') WHERE id = ? AND status = 'SENDING'`).run(docNo, docKey, str(by, 40), str(by, 40), Number(id));
+  return get(id);
+}
+// It did not go in: a draft again, to be corrected or tried again.
+function release(id) {
+  db.prepare("UPDATE sales_quotes SET status = 'DRAFT', ac_guid = '' WHERE id = ? AND status = 'SENDING'").run(Number(id));
+  return get(id);
+}
+
+// Its own switch, OFF until an admin turns it on (Admin card).
+function savingOn() {
+  const r = db.prepare("SELECT value FROM app_settings WHERE key = 'quotations_to_autocount'").get();
+  return !!r && r.value === "on";
+}
+function setSaving(on) {
+  db.prepare("INSERT INTO app_settings (key, value) VALUES ('quotations_to_autocount', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .run(on ? "on" : "off");
+  return savingOn();
+}
+
+module.exports = { create, get, list, save, remove, cleanDoc, standardTerms, fingerprint, claim, landed, release, savingOn, setSaving };

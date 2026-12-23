@@ -123,7 +123,7 @@
       </div>`;
   }
 
-  function closing(doc, q, valid) {
+  function closing(doc, q, valid, date) {
     const t = doc.terms;
     const wars = C.activeWarranties(doc);
     const by = q.created_by || "";
@@ -142,7 +142,7 @@
           <div class="lab">Prepared by</div>
           <div class="sig">${E(by)}</div>
           <div class="line" style="margin-top:14mm"></div>
-          <div class="cap"><span>${E(by)}, Outboard &amp; Marine Pte Ltd</span><span>${E(fmtDate(new Date()))}</span></div>
+          <div class="cap"><span>${E(by)}, Outboard &amp; Marine Pte Ltd</span><span>${E(fmtDate(date))}</span></div>
         </div>
         <div class="box accept">
           <div class="lab">Accepted by customer</div>
@@ -161,7 +161,9 @@
     const tot = C.quoteTotals(doc);
     const nums = C.numbering(doc);
     const qno = q.qt_doc_no || `DRAFT ${q.id}`;
-    const date = new Date();
+    // Once in AutoCount it keeps the date it was saved, as AutoCount does,
+    // however often it is printed.
+    const date = q.qt_doc_no && q.saved_at ? new Date(String(q.saved_at).replace(" ", "T")) : new Date();
     const valid = new Date(date.getTime() + (Number(doc.terms.validDays) || 30) * 86400000);
     const c = doc.customer;
     const attn = [c.attn && `<span><b>Attn</b>${E(c.attn)}</span>`, c.tel && `<span><b>Tel</b>${E(c.tel)}</span>`, c.email && `<span><b>Email</b>${E(String(c.email).split(/\s*[;,]\s*/).filter(Boolean).join("; "))}</span>`].filter(Boolean).join("");
@@ -213,7 +215,7 @@
       ${doc.template === "packages" && doc.groups.filter((g) => g.items.length).length > 1 ? glance(doc, tot) : ""}
       ${body || `<div class="status">Nothing on this quotation yet.</div>`}
       ${totalsBlock(doc, tot)}
-      ${closing(doc, q, valid)}`;
+      ${closing(doc, q, valid, date)}`;
   }
 
   async function main() {

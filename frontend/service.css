@@ -4203,4 +4203,7 @@ details.vs-machine[open] > summary.vs-machine-name {
 .sq-ac-lines td { padding: 3px 6px; vertical-align: top; border-bottom: 1px solid var(--surface-2); overflow-wrap: anywhere; }
 .sq-ac-lines td:nth-child(3), .sq-ac-lines td:nth-child(4) { text-align: right; white-space: nowrap; }
 .sq-ac-lines .item td { font-weight: 600; } .sq-ac-lines .item code { font-weight: 400; color: var(--ink-faint); }
+.sq-ac-save { width: 100%; margin-top: 10px; }
+.sq-lk { margin-bottom: 12px; } .sq-lk strong { display: block; font-size: 1rem; margin-bottom: 2px; }
+.sq-ac-lines.sq-lk-lines { max-height: none; margin: 0; } .sq-lk-note { font-weight: 400; color: var(--ink-soft); margin-top: 2px; }
 .sq-ac-lines .sub td { font-weight: 700; background: var(--surface-2); }

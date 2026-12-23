@@ -73,7 +73,7 @@ const trail = (id) => db.prepare(
   await wb.xlsx.load(await buildLogsWorkbook(db));
   const names = wb.worksheets.map((w) => w.name);
   check("its tabs", names, ["Read me", "Status history", "Machines now", "Slips", "Slip changes",
-    "Deleted slips", "Quotations", "Sales Orders", "Prices", "Shelf moves", "WhatsApp"]);
+    "Deleted slips", "Quotations", "Sales Orders", "Quotations saved", "Prices", "Shelf moves", "WhatsApp"]);
   const hist = wb.getWorksheet("Status history");
   check("header frozen", (hist.views[0] || {}).ySplit, 1);
   check("header filtered", !!hist.autoFilter, true);
