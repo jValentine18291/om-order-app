@@ -2943,7 +2943,6 @@ function confirmAction({ title, sub = "", to = "", who = "", detail = "", ok = "
       modal.style.display = "none";
       $("ask-go").disabled = false;
       $("ask-go").onclick = $("ask-no").onclick = $("ask-x").onclick = null;
-      modal.onclick = null;
       document.removeEventListener("keydown", onKey);
       resolve(answer);
     };
@@ -2954,8 +2953,9 @@ function confirmAction({ title, sub = "", to = "", who = "", detail = "", ok = "
     $("ask-go").onclick = () => finish(list ? picked() : true);
     $("ask-no").onclick = no;
     $("ask-x").onclick = no;
-    // Tapping the dark surround is a no, the way it is on the other sheets.
-    modal.onclick = (e) => { if (e.target === modal) no(); };
+    // A click on the dark surround does nothing, here or on any window: only its
+    // own buttons close it. Selecting text with a mouse and letting go outside
+    // counts as a click out there, and lost what was typed (John, 23 Dec 2026).
     document.addEventListener("keydown", onKey);
   });
 }
@@ -7800,7 +7800,6 @@ async function shareRepairQuotation(slipNumber) {
 
   const close = () => { modal.style.display = "none"; };
   $("quote-close").onclick = close;
-  modal.onclick = (e) => { if (e.target === modal) close(); };
 
   $("quote-go").onclick = async () => {
     const terms = {
@@ -8162,7 +8161,6 @@ function closeCsWindow() {
   renderCloseStep();
 }
 $("csm-x").addEventListener("click", closeCsWindow);
-$("cs-modal").addEventListener("click", (e) => { if (e.target.id === "cs-modal") closeCsWindow(); });
 
 // View Slips' window, the same idea as Close Service's (John, 6 Oct 2026).
 // Opened from View Slips or from Need to Quote; this says which, so leaving
@@ -8182,7 +8180,6 @@ function closeVsWindow() {
   if (vsWindowScreen === "quote" && quoteShown) enterNeedToQuote();
 }
 $("vsm-x").addEventListener("click", closeVsWindow);
-$("vs-modal").addEventListener("click", (e) => { if (e.target.id === "vs-modal") closeVsWindow(); });
 
 
 // ---- A slip at a glance -----------------------------------------------------
@@ -8254,7 +8251,6 @@ function closeSlipSummary() {
   document.body.style.overflow = "";
 }
 $("sum-close").addEventListener("click", closeSlipSummary);
-$("sum-modal").addEventListener("click", (e) => { if (e.target.id === "sum-modal") closeSlipSummary(); });
 
 // ---- Collected, from Close Service ------------------------------------------
 // John, 1 Oct 2026: tick off the machines the customer has taken, here, where
@@ -8878,7 +8874,6 @@ $("cond-go").addEventListener("click", () => {
 });
 $("cond-cancel").addEventListener("click", () => closeCondemn(null));
 $("cond-x").addEventListener("click", () => closeCondemn(null));
-$("cond-modal").addEventListener("click", (e) => { if (e.target.id === "cond-modal") closeCondemn(null); });
 
 // The reason, as a line under a condemned machine - nothing when none given.
 function condemnReasonHtml(m, slip) {
@@ -9011,7 +9006,6 @@ $("reo-go").addEventListener("click", () => {
 });
 $("reo-cancel").addEventListener("click", () => closeReopen(null));
 $("reo-x").addEventListener("click", () => closeReopen(null));
-$("reo-modal").addEventListener("click", (e) => { if (e.target.id === "reo-modal") closeReopen(null); });
 
 // Ask, then reopen. True when it was reopened.
 async function reopenMachineFlow(slip, m) {
@@ -10344,7 +10338,6 @@ function closeFixMachine() {
   fixMachine = null;
 }
 $("fix-close").addEventListener("click", closeFixMachine);
-$("fix-modal").addEventListener("click", (e) => { if (e.target === $("fix-modal")) closeFixMachine(); });
 
 $("fix-go").addEventListener("click", async () => {
   if (!fixMachine) return;
@@ -10441,9 +10434,6 @@ function closeSalesOrder() {
   document.body.style.overflow = "";
 }
 $("so-close").addEventListener("click", closeSalesOrder);
-$("so-modal").addEventListener("click", (e) => {
-  if (e.target === $("so-modal")) closeSalesOrder();
-});
 
 // Fetch and show the order raised for a slip.
 async function showSlipOrder(slipNumber) {
@@ -11816,7 +11806,6 @@ function closeReplModal() {
   replOnSaved = null;
 }
 $("repl-close").addEventListener("click", closeReplModal);
-$("repl-modal").addEventListener("click", (e) => { if (e.target === $("repl-modal")) closeReplModal(); });
 
 let replDebounce = null;
 $("repl-q").addEventListener("input", () => {
@@ -14673,7 +14662,6 @@ $("nsm-qty").addEventListener("change", () => {
 $("nsm-model").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("nsm-serial").focus(); } });
 $("nsm-serial").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("nsm-site").focus(); } });
 $("nsm-site").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commitMachineForm(); } });
-$("nsm-modal").addEventListener("click", (e) => { if (e.target === $("nsm-modal")) closeMachineForm(); });
 $("ns-submit").addEventListener("click", submitNewService);
 
 // ---- The Company box and the AutoCount customer behind it -------------------
@@ -14861,7 +14849,6 @@ $("ipl-offline-go").addEventListener("click", () => {
   if (!iplDownloading) startIplDownload();
 });
 $("conv-close").addEventListener("click", closeConvertPicker);
-$("conv-modal").addEventListener("click", (e) => { if (e.target === $("conv-modal")) closeConvertPicker(); });
 
 // Mode toggle buttons
 document.querySelectorAll("#mode-toggle button").forEach((b) =>
@@ -15443,9 +15430,6 @@ function sigPadSetup() {
   $("ns-sig-open").addEventListener("click", openSigModal);
   $("sig-close").addEventListener("click", closeSigModal);
   $("sig-done").addEventListener("click", sigDone);
-  // Tapping the backdrop closes it, but only the backdrop - a stray touch that
-  // lands on the pad is a signature, not a dismissal.
-  $("sig-modal").addEventListener("click", (e) => { if (e.target === $("sig-modal")) closeSigModal(); });
 }
 
 // Track the inked area so the export can be trimmed to it.
@@ -16268,7 +16252,6 @@ function closeIplPart() {
   document.body.style.overflow = "";
 }
 $("ipl-part-close").addEventListener("click", closeIplPart);
-$("ipl-modal").addEventListener("click", (e) => { if (e.target === $("ipl-modal")) closeIplPart(); });
 $("ipl-search").addEventListener("input", (e) => {
   ipl.q = e.target.value;
   // Re-rendering replaces the chips and rows around it, not the input itself,
