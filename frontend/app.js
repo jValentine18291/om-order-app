@@ -41,6 +41,10 @@ const $ = (id) => document.getElementById(id);
 // listens for touches, so this listener exists to do nothing but be there.
 document.addEventListener("touchstart", () => {}, { passive: true });
 const money = (n) => "$" + (Number(n) || 0).toFixed(2);
+// A cost is before GST; this is the line under it with GST added (John, 24 Dec
+// 2026). Two pieces of text, so the words translate on their own. Nothing yet
+// to charge, no line.
+const gstLine = (n) => Number(n) ? `<span>${money(QuoteCalc.withGst(n))}</span> <span>w/ GST</span>` : "";
 
 const ICON = {
   ok:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
@@ -6394,6 +6398,7 @@ function updateSlipFooter() {
   }
   $("os-machine-name").textContent = `${machines.length} machine${machines.length === 1 ? "" : "s"}`;
   $("os-machine-total").textContent = money(slipTotal);
+  $("os-machine-total-gst").innerHTML = gstLine(slipTotal);
 
   // Status badge + which status action buttons apply right now
   renderSlipStatusUI();
@@ -6408,7 +6413,7 @@ function updateSlipFooter() {
     // There is no labour on the slip's own parts, and no box to read.
     if (!session.extras) mt += currentLabourValue();
     const mmTotal = $("mm-total");
-    if (mmTotal) mmTotal.textContent = money(mt);
+    if (mmTotal) { mmTotal.textContent = money(mt); $("mm-total-gst").innerHTML = gstLine(mt); }
   }
 
   // Create Sales Order covers the whole slip; enable when parts exist and the
@@ -8236,7 +8241,7 @@ async function openSlipSummary(slipNumber) {
             ${withCustomer(m) ? "" : `<span class="sum-m-where">${escapeHtml(where(m))}</span>`}
           </div>
         </div>
-        <div class="sum-m-cost">${money(m.cost)}</div>
+        <div class="sum-m-cost">${money(m.cost)}<div class="gst-line">${gstLine(m.cost)}</div></div>
       </div>`).join("")}
     </div>
     <div class="sum-totals">
@@ -9214,7 +9219,7 @@ function renderSlipDetail(slip) {
       ? ` <span class="mr-tag" data-no-i18n>${escapeHtml(repairRoundText((m.rounds || []).length + 1))}</span>` : "";
     html += `
       <details class="vs-machine" data-mid="${m.id}"${vsMachineOpen(slip, m) ? " open" : ""}>
-        <summary class="vs-machine-name"><span class="vs-m-label">${escapeHtml(machineLabel(slip, m))}${pill}${round}</span><span class="vs-m-amt">${money(mAmount)}</span></summary>
+        <summary class="vs-machine-name"><span class="vs-m-label">${escapeHtml(machineLabel(slip, m))}${pill}${round}</span><span class="vs-m-amt">${money(mAmount)}<span class="gst-line">${gstLine(mAmount)}</span></span></summary>
         <div class="vs-machine-body">${condemnReasonHtml(m, slip)}${machineReopenedHtml(m)}`;
 
     // Sales quote the machine, ring the customer, and come back with one of two
@@ -9396,7 +9401,10 @@ function renderSlipDetail(slip) {
             </div>
           </div>`;
       }
-      html += `<div class="vs-machine-total">Machine total: <strong>${money(mAmount)}</strong> (${mQty} qty)</div>`;
+      html += `<div class="vs-machine-total">
+          <div><span><span>Machine total (bef. GST)</span> · ${mQty} qty</span><span>${money(mAmount)}</span></div>
+          <div class="vs-mt-gst"><span>Machine total (w/ GST)</span><span>${money(QuoteCalc.withGst(mAmount))}</span></div>
+        </div>`;
     }
     html += vsActivityHtml(m);
     html += `</div></details>`;
@@ -9406,7 +9414,7 @@ function renderSlipDetail(slip) {
   html += `
     <div class="vs-grand">
       <span>${slipParts} part${slipParts === 1 ? "" : "s"} · ${slipQty} qty across ${slip.machines.length} machine${slip.machines.length === 1 ? "" : "s"}${slipLabour ? ` · incl. ${money(slipLabour)} labour` : ""}</span>
-      <strong>${money(slipAmount)}</strong>
+      <div class="vs-grand-amt"><strong>${money(slipAmount)}</strong><div class="gst-line">${gstLine(slipAmount)}</div></div>
     </div>`;
 
   // Re-issue the customer's copy — same PDF as registration, signature and all.

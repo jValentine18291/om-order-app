@@ -31,6 +31,8 @@
   // A customer AutoCount zero-rates (exports) pays none.
   const rateFor = (doc) => (doc && doc.customer && doc.customer.zero ? 0 : GST_RATE);
   const gstOn = (n, rate) => Math.round((Math.round((Number(n) || 0) * 100) * Math.round(rate * 100)) / 100) / 100;
+  // An amount with its GST added: what a machine or a slip comes to (24 Dec 2026).
+  const withGst = (n) => money(money(n) + gstOn(n, GST_RATE));
   const qtyOf = (it) => Math.max(0, Number(it.qty) || 0);
 
   // What a line costs the customer.
@@ -188,7 +190,7 @@
       || /\bQC\d{2,}/i.test(n);
   }
 
-  return { GST_RATE, money, lineAmount, lineSaving, groupTotals, quoteTotals, numbering,
+  return { GST_RATE, money, gstOn, withGst, lineAmount, lineSaving, groupTotals, quoteTotals, numbering,
            isPackage, arrange, hasSubtotal, packageNo, picksOne,
            CASH_SALES, isCash, customerName,
            WARRANTIES, WARRANTY_IDS, activeWarranties, warrantyOf, PAY_TERMS, payTerm, isBattery };

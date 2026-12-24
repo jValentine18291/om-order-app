@@ -1556,7 +1556,10 @@ function setMachineLabour(machineId, amount) {
 // GST is ADDED here. The Sales Order lines are exclusive of it - AutoCount adds
 // it on the order - so a quotation that showed only the line total would be
 // quoting the customer a figure they will not be charged.
-const GST_RATE = 0.09;
+//
+// In whole cents, the one way the whole app and AutoCount round it: 9% of 52.50
+// is 4.725, which plain arithmetic made 4.72 where the order said 4.73.
+const { GST_RATE, gstOn } = require("../../frontend/quote-calc.js");
 const QUOTATION_VALID_DAYS = 30;
 
 // What this quotation is, reduced to one string, so the next one can be asked
@@ -1719,7 +1722,7 @@ function quotationForSlip(slipNumber, machineIds, opts) {
   const subtotal = lines.reduce(
     (n, l) => n + (l.note ? 0 : (Number(l.unit_price) || 0) * (Number(l.quantity) || 0)), 0);
   const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-  const gst = round2(round2(subtotal) * GST_RATE);
+  const gst = gstOn(subtotal, GST_RATE);
 
   const created = new Date();
   const until = new Date(created.getTime());
@@ -4555,7 +4558,7 @@ function slipSummary(slipNumber) {
     };
   });
   const subtotal = r2(machines.reduce((n, m) => n + m.cost, 0));
-  const gst = r2(subtotal * GST_RATE);
+  const gst = gstOn(subtotal, GST_RATE);
   return {
     slip_number: slip.slip_number, company: slip.company, status: slip.status,
     contact_name: slip.contact_name || "", contact_number: slip.contact_number || "",

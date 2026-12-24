@@ -291,7 +291,7 @@ select {
 .vs-part-amt > div:first-child { color: var(--ink-faint); font-size: .82rem; }
 .vs-part-line { font-weight: 700; color: var(--ink); margin-top: 2px; }
 .vs-machine-total {
-  text-align: right;
+  font-variant-numeric: tabular-nums;
   font-size: .88rem;
   color: var(--ink-faint);
   margin-top: 10px;
@@ -309,6 +309,13 @@ select {
   font-size: .9rem;
 }
 .vs-grand strong { font-size: 1.15rem; }
+/* The amount with GST, small under the cost before it (24 Dec 2026). */
+.gst-line { display: block; font-size: .76rem; font-weight: 400; color: var(--ink-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vs-machine-total > div { display: flex; justify-content: space-between; gap: 10px; }
+.vs-machine-total .vs-mt-gst { color: var(--ink); font-weight: 700; margin-top: 2px; }
+.vs-grand { gap: 12px; }
+.vs-grand-amt { flex: none; text-align: right; }
+.vs-grand .gst-line { color: inherit; }
 
 .vs-comment {
   background: #fffbe9;
@@ -3599,7 +3606,7 @@ input.spk-qty{width:84px;flex:0 0 auto;text-align:right;
 .sum-m-sn { font-weight: 400; color: var(--ink-faint); font-size: .78rem; }
 .sum-m-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .sum-m-where { font-size: .75rem; color: var(--ink-faint); }
-.sum-m-cost { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.sum-m-cost { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .sum-totals { margin-top: 10px; font-variant-numeric: tabular-nums; }
 .sum-totals div { display: flex; justify-content: space-between; padding: 3px 0; font-size: .9rem; color: var(--ink-soft); }
 .sum-totals .sum-total { color: var(--ink); font-size: 1.02rem; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
@@ -3700,7 +3707,7 @@ details.vs-machine[open] > summary.vs-machine-name {
   margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
 }
 .vs-m-label { flex: 1; min-width: 0; }
-.vs-m-amt { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.vs-m-amt { flex: none; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
 .vs-activity { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .vs-activity-head { font-size: .78rem; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
 /* Two columns (4 Nov 2026): what happened on the left, wrapping if it must,

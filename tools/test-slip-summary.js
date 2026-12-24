@@ -80,6 +80,22 @@ const sig = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
   await data.slips.setSlipInvoiced(s.slip_number, "DO-2610-0198", "KS");
   check("its DO once recorded", data.slips.slipSummary(s.slip_number).orders, [{ so_number: so, closing_ref: "DO-2610-0198" }]);
 
+  // GST in whole cents, as AutoCount has it, and the same everywhere it shows
+  // (John, 24 Dec 2026). 9% of 52.50 is 4.725: AutoCount charges 4.73.
+  const Q = require("../frontend/quote-calc.js");
+  check("the slip total w/ GST on screen is the summary's", Q.withGst(sum.subtotal), sum.total);
+  check("a machine w/ GST", [135.5, 80, 52.5, 79.5, 26.5, 0].map(Q.withGst), [147.7, 87.2, 57.23, 86.66, 28.89, 0]);
+  const t = await data.slips.createSlip({ company: "Cent Test", contact_name: "A", contact_number: "91234567", signature: sig, machines: [{ desc: "MS180", serial: "" }] });
+  {
+    const m = data.slips.getSlip(t.slip_number).machines[0].id;
+    await data.slips.setMachineLabour(m, 52.5);
+    check("the summary's GST does not lose AutoCount's cent", data.slips.slipSummary(t.slip_number).total, 57.23);
+  }
+  const app = require("fs").readFileSync(require("path").join(__dirname, "..", "frontend", "app.js"), "utf8");
+  check("both totals on every screen that shows a machine's cost",
+    [/class="vs-m-amt">.*gstLine\(mAmount\)/, /Machine total \(w\/ GST\)/, /class="sum-m-cost">.*gstLine\(m\.cost\)/, /mm-total-gst"\)\.innerHTML = gstLine\(mt\)/,
+     /os-machine-total-gst"\)\.innerHTML = gstLine/, /gstLine\(slipAmount\)/].map((r) => r.test(app)), [true, true, true, true, true, true]);
+
   let status = 0;
   try { data.slips.slipSummary("99999"); } catch (e) { status = e.status; }
   check("unknown slip is a 404", status, 404);
