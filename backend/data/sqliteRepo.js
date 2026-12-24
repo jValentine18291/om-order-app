@@ -4555,6 +4555,22 @@ function slipSummary(slipNumber) {
       state: m.state, disposal: m.disposal || "", reassemble: reassembled(m),
       billed: !!String(m.converted_at || "").trim(), so_number: m.so_number || "",
       cost,
+      no_issue: m.no_issue, pre_repaired: m.pre_repaired,
+      // What was wrong and what was changed, for the call to the customer
+      // (John, 24 Dec 2026). Names and quantities only - no part prices, his
+      // choice. The English is the one Sales typed for the quotation, left out
+      // once the technician has changed the comment it was written for.
+      remarks: String(m.remarks || "").trim(),
+      comment: String(m.repair_comment || "").trim(),
+      comment_en: String(m.comment_en_src || "").trim() === String(m.repair_comment || "").trim()
+        ? String(m.comment_en || "").trim() : "",
+      parts: (m.parts || []).map((p) => ({
+        quantity: Number(p.quantity) || 0,
+        description: String(p.description || "").trim() || p.item_code || "",
+      })),
+      labour: m.state === "CONDEMNED" ? condemnedLabour(m) : r2(Number(m.labour_charge) || 0),
+      condemn_reason: m.condemn_reason || "", condemn_note: m.condemn_note || "",
+      rounds: m.rounds || [],
     };
   });
   const subtotal = r2(machines.reduce((n, m) => n + m.cost, 0));

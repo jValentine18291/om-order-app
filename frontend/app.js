@@ -8192,6 +8192,32 @@ $("vsm-x").addEventListener("click", closeVsWindow);
 // who it is, who to call, every machine with its status and what it came to,
 // and the total. The figures are the server's - see slipSummary() - so the
 // GST here is worked out exactly as the quotation's was.
+//
+// What was wrong and what was changed (John, 24 Dec 2026), so whoever rings the
+// customer can tell them. Behind one button for the whole slip, closed each
+// time the window opens. A condemned machine's parts were quoted and never
+// fitted, and an unfinished one's may not be yet, so neither says "changed".
+function sumRepairHtml(m) {
+  const row = (label, html) => `<div class="sum-d-k">${label}</div>${html}`;
+  const text = (v) => `<div class="sum-d-v">${escapeHtml(v)}</div>`;
+  const none = (v) => `<div class="sum-d-none">${v}</div>`;
+  const heading = m.state === "REPAIRED" || isPreRepaired(m) ? "Parts changed"
+    : m.state === "CONDEMNED" ? "Parts quoted, not changed" : "Parts listed so far";
+  const parts = m.parts || [];
+  const why = m.state === "CONDEMNED" ? condemnWhyHtml(m) : "";
+  return `<div class="sum-d">${machineReopenedHtml(m)}${
+    row("Customer reported", m.remarks ? text(m.remarks) : none("Not recorded"))}${
+    row("Technician's comment", m.comment
+      ? text(m.comment) + (m.comment_en ? text(m.comment_en) : "") : none("Not recorded"))}${
+    why ? row("Why condemned", why) : ""}${
+    row(heading, parts.length ? parts.map((p) => `
+      <div class="sum-d-p"><b data-no-i18n>${escapeHtml(String(p.quantity))}x</b><span>${escapeHtml(p.description)}</span></div>`).join("")
+      : none("None"))}${
+    m.labour ? row("Labour Charge", `<div class="sum-d-v">${isReassembled(m)
+      ? `<span data-no-i18n>${escapeHtml(reassembleText())}</span>` : money(m.labour)}</div>`) : ""}
+  </div>`;
+}
+
 async function openSlipSummary(slipNumber) {
   const body = $("sum-body");
   $("sum-title").textContent = `Slip ${slipNumber}`;
@@ -8231,7 +8257,8 @@ async function openSlipSummary(slipNumber) {
         ? `<span class="mono">${escapeHtml(o.closing_ref)}</span>`
         : `<span class="sum-order-none">no DO/CS/INV yet</span>`}</div>`).join("")}
     </div>` : ""}
-    <div class="sum-machines">${(s.machines || []).map((m) => `
+    <button type="button" class="btn-secondary" id="sum-repair" aria-expanded="false">Show repair details</button>
+    <div class="sum-machines" id="sum-machines">${(s.machines || []).map((m) => `
       <div class="sum-m">
         <div class="sum-m-main">
           <div class="sum-m-name">${escapeHtml(m.machine_desc)}${m.serial_no ? ` <span class="sum-m-sn">S/N ${escapeHtml(m.serial_no)}</span>` : ""}</div>
@@ -8242,6 +8269,7 @@ async function openSlipSummary(slipNumber) {
           </div>
         </div>
         <div class="sum-m-cost">${money(m.cost)}<div class="gst-line">${gstLine(m.cost)}</div></div>
+        ${sumRepairHtml(m)}
       </div>`).join("")}
     </div>
     <div class="sum-totals">
@@ -8249,6 +8277,11 @@ async function openSlipSummary(slipNumber) {
       <div><span>GST ${Math.round((s.gst_rate || 0) * 100)}%</span><b>${money(s.gst)}</b></div>
       <div class="sum-total"><span>Total</span><b>${money(s.total)}</b></div>
     </div>`;
+  $("sum-repair").addEventListener("click", () => {
+    const on = $("sum-machines").classList.toggle("sum-show-repair");
+    $("sum-repair").textContent = on ? "Hide repair details" : "Show repair details";
+    $("sum-repair").setAttribute("aria-expanded", String(on));
+  });
 }
 
 function closeSlipSummary() {
@@ -8881,13 +8914,15 @@ $("cond-cancel").addEventListener("click", () => closeCondemn(null));
 $("cond-x").addEventListener("click", () => closeCondemn(null));
 
 // The reason, as a line under a condemned machine - nothing when none given.
-function condemnReasonHtml(m, slip) {
-  if (!m || m.state !== "CONDEMNED") return "";
+function condemnWhyHtml(m) {
   const r = CONDEMN_REASON_LABEL[String(m.condemn_reason || "").toUpperCase()] || "";
   const n = String(m.condemn_note || "").trim();
-  const why = r || n
+  return r || n
     ? `<div class="cond-reason">${r ? `<b>${escapeHtml(r)}</b>` : ""}${r && n ? " · " : ""}${n ? `<span>${escapeHtml(n)}</span>` : ""}</div>` : "";
-  return why + reassembleHtml(m, slip);
+}
+function condemnReasonHtml(m, slip) {
+  if (!m || m.state !== "CONDEMNED") return "";
+  return condemnWhyHtml(m) + reassembleHtml(m, slip);
 }
 
 // Put back together, after condemning (11 Dec 2026): on or off until the

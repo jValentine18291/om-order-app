@@ -96,6 +96,43 @@ const sig = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
     [/class="vs-m-amt">.*gstLine\(mAmount\)/, /Machine total \(w\/ GST\)/, /class="sum-m-cost">.*gstLine\(m\.cost\)/, /mm-total-gst"\)\.innerHTML = gstLine\(mt\)/,
      /os-machine-total-gst"\)\.innerHTML = gstLine/, /gstLine\(slipAmount\)/].map((r) => r.test(app)), [true, true, true, true, true, true]);
 
+  // What was wrong and what was changed, for the call to the customer (John,
+  // 24 Dec 2026): the customer's words, the technician's, the parts by name and
+  // quantity with no price on any of them, and the labour.
+  const u = await data.slips.createSlip({
+    company: "Repair Details Test", contact_name: "A", contact_number: "91234567", signature: sig,
+    machines: [{ desc: "BK3410", serial: "", remarks: "Cannot start" }, { desc: "K10-SP", serial: "" },
+               { desc: "MS180", serial: "" }, { desc: "EBZ5100", serial: "" }],
+  });
+  const [r1, r2, r3, r4] = u.machines.map((m) => m.id);
+  await data.slips.addPartToMachine(r1, { item_code: "PULLEY", description: "Starter pulley", unit_price: 12, quantity: 2, technician: "WJ" });
+  await data.slips.addPartToMachine(r1, { item_code: "TUBE", description: "Tube S310", unit_price: 100, quantity: 0.08, technician: "WJ" });
+  await data.slips.setMachineLabour(r1, 55);
+  await data.slips.setMachineComment(r1, "Nylon 不要太长");
+  data.slips.issueQuotation(u.slip_number, { english: { [r1]: "Keep the nylon line short" } });
+  await data.slips.setMachineState(u.slip_number, r1, "REPAIRED", "WJ");
+  await data.slips.addPartToMachine(r3, { item_code: "CARB", description: "Carburettor", unit_price: 88, quantity: 1, technician: "WJ" });
+  await data.slips.setMachineLabour(r3, 40);
+  await data.slips.setMachineState(u.slip_number, r3, "CONDEMNED", "JT", { reason: "TOO_EXPENSIVE", note: "buying new" });
+  await data.slips.setMachineLabour(r4, 30);
+  await data.slips.setMachineState(u.slip_number, r4, "REPAIRED", "WJ");
+  await data.slips.createSlipOrder(u.slip_number, [r4], "KS");
+  await data.slips.reopenMachine(u.slip_number, r4, { note: "Leaking fuel", who: "KS" });
+  {
+    const [m1, m2, m3, m4] = data.slips.slipSummary(u.slip_number).machines;
+    check("what the customer reported, blank when nobody wrote it", [m1.remarks, m2.remarks], ["Cannot start", ""]);
+    check("the technician's own words, and Sales' English", [m1.comment, m1.comment_en], ["Nylon 不要太长", "Keep the nylon line short"]);
+    check("parts by name and quantity, no price sent", m1.parts,
+      [{ quantity: 2, description: "Starter pulley" }, { quantity: 0.08, description: "Tube S310" }]);
+    check("labour", [m1.labour, m2.labour], [55, 0]);
+    check("condemned: why, and no labour charged", [m3.condemn_reason, m3.condemn_note, m3.labour, m3.parts.length], ["TOO_EXPENSIVE", "buying new", 0, 1]);
+    check("reopened: why", m4.rounds.map((r) => r.reopen_note), ["Leaking fuel"]);
+    await data.slips.setMachineComment(r1, "Nylon ok");
+    check("English for an older comment is not shown", data.slips.slipSummary(u.slip_number).machines[0].comment_en, "");
+  }
+  // Only a finished repair may say its parts were changed.
+  check("parts heading by state", /m\.state === "REPAIRED" \|\| isPreRepaired\(m\) \? "Parts changed"\s+: m\.state === "CONDEMNED" \? "Parts quoted, not changed" : "Parts listed so far"/.test(app), true);
+
   let status = 0;
   try { data.slips.slipSummary("99999"); } catch (e) { status = e.status; }
   check("unknown slip is a 404", status, 404);

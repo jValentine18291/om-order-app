@@ -3600,13 +3600,23 @@ input.spk-qty{width:84px;flex:0 0 auto;text-align:right;
 .sum-person { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .9rem; }
 .sum-person span { color: var(--ink-soft); }
 .sum-machines { border-top: 1px solid var(--border); }
-.sum-m { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sum-m { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .sum-m-main { flex: 1; min-width: 0; }
 .sum-m-name { font-weight: 600; color: var(--ink); font-size: .92rem; }
 .sum-m-sn { font-weight: 400; color: var(--ink-faint); font-size: .78rem; }
 .sum-m-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .sum-m-where { font-size: .75rem; color: var(--ink-faint); }
 .sum-m-cost { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+/* What was wrong and what was changed (24 Dec 2026), behind the one button. */
+#sum-repair { width: 100%; margin: 0 0 12px; padding: 11px 14px; }
+.sum-d { display: none; flex: 0 0 100%; min-width: 0; background: var(--card, #fff); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: .86rem; color: var(--ink); overflow-wrap: anywhere; }
+.sum-show-repair .sum-d { display: block; }
+.sum-d-k { font-size: .75rem; color: var(--ink-soft); margin-top: 8px; }
+.sum-d-k:first-child { margin-top: 0; }
+.sum-d-v { white-space: pre-line; }
+.sum-d-none { color: var(--ink-faint); }
+.sum-d-p { display: flex; gap: 10px; padding: 2px 0; }
+.sum-d-p b { flex: none; min-width: 44px; font-variant-numeric: tabular-nums; }
 .sum-totals { margin-top: 10px; font-variant-numeric: tabular-nums; }
 .sum-totals div { display: flex; justify-content: space-between; padding: 3px 0; font-size: .9rem; color: var(--ink-soft); }
 .sum-totals .sum-total { color: var(--ink); font-size: 1.02rem; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
