@@ -363,6 +363,73 @@ async function desc2For(itemCodes) {
   return Object.fromEntries(rows.map((r) => [r.ItemCode, r.Desc2 || ""]));
 }
 
+// PARTS SHOWING NONE IN STOCK GO ON AS "MISC - UNACC" (John, 27 Dec 2026).
+//
+// A technician can fit a part AutoCount holds none of. Sales were changing
+// those lines by hand to MISC - UNACC ("Un-Accounted Parts") with the part
+// number typed into the description; this writes them that way to begin with:
+// "P/N: 678213441 Plate". John's decision: always, without asking.
+//
+// Only the line AutoCount gets. The slip, the quotation and the app's own copy
+// of the order keep the real part number.
+//
+//   - none in stock means a balance of 0 or less, the figure the app shows.
+//     One left where two were fitted keeps its own code.
+//   - only items AutoCount keeps stock of: A1 to A12 and the MISC codes always
+//     read 0 and mean nothing by it.
+//   - an item package is left alone; its items move stock as a set.
+//   - if the stock cannot be read, or MISC - UNACC is not there, every line
+//     keeps its own code. The order going in matters more than this does.
+//
+// WHAT IT COSTS, and John was told: the real part is never deducted. If its
+// stock is received afterwards, AutoCount reads that much too high.
+const NO_STOCK_ITEM = "MISC - UNACC";
+
+// "SZEN 678213441" -> "678213441". The first word of OM's codes says whose
+// part it is (four letters, or M1618GC for a maker's code) and means nothing
+// to a customer. Anything not of that shape is left whole.
+function partNumberOf(itemCode) {
+  const code = String(itemCode || "").trim();
+  const m = /^(?:[A-Z]{4}|M\d{4}[A-Z]{2})\s+(\S.*)$/i.exec(code);
+  return m ? m[1] : code;
+}
+
+function noStockDescription(itemCode, description) {
+  const pn = partNumberOf(itemCode);
+  const text = String(description || "").trim();
+  return text.toUpperCase().startsWith(pn.toUpperCase()) ? `P/N: ${text}` : `P/N: ${pn} ${text}`.trim();
+}
+
+const codeKey = (v) => String(v || "").trim().toUpperCase();
+
+// Which of these codes have none in stock, and the units MISC - UNACC can be
+// sold in. An empty set where there is nothing to change or nothing to go by.
+async function noStockParts(itemCodes) {
+  const none = { codes: new Set(), units: [] };
+  if (!itemCodes.length) return none;
+  try {
+    const params = {};
+    const names = itemCodes.map((c, i) => { params["c" + i] = c; return "@c" + i; });
+    const rows = await query(
+      `SELECT i.ItemCode, (SELECT SUM(s.Qty) FROM StockDTL s WHERE s.ItemCode = i.ItemCode) AS BalQty
+         FROM Item i WHERE i.StockControl = 'T' AND i.ItemCode IN (${names.join(",")})`,
+      params
+    );
+    const codes = new Set(rows.filter((r) => !(Number(r.BalQty) > 0)).map((r) => codeKey(r.ItemCode)));
+    if (!codes.size) return none;
+    const units = (await query("SELECT UOM FROM ItemUOM WHERE ItemCode = @code", { code: NO_STOCK_ITEM }))
+      .map((r) => String(r.UOM));
+    if (!units.length) {
+      console.warn(`[autocount-so] ${NO_STOCK_ITEM} is not in AutoCount - parts with no stock keep their own codes`);
+      return none;
+    }
+    return { codes, units };
+  } catch (e) {
+    console.warn("[autocount-so] could not read stock - every part keeps its own code:", e.message);
+    return none;
+  }
+}
+
 // ITEM PACKAGES (27 Oct 2026, John). A technician can put an AutoCount Item
 // Package on a machine as one line ("SZEN 140082002 Cleaner Assy 4-35").
 // AutoCount writes a package onto a document in a shape of its own, read off
@@ -518,6 +585,9 @@ async function buildRows({ slipNumber, debtorCode, contactName, contactNumber, s
     ...Object.values(packages).flatMap((p) => p.items.map((i) => i.ItemCode)),
   ])];
   const desc2 = await desc2For(codes);
+  const noStock = await noStockParts(
+    [...new Set(lines.filter((l) => l.item_code && !Number(l.is_package)).map((l) => l.item_code))]);
+  const billedAsMisc = [];   // the parts that went on as MISC - UNACC
 
   // The date has to come first: the document number is derived from it.
   const today = new Date();
@@ -591,12 +661,20 @@ async function buildRows({ slipNumber, debtorCode, contactName, contactNumber, s
     totalExTax = money(totalExTax + sub);
     totalTax = money(totalTax + tax);
 
+    // None in stock: MISC - UNACC, naming the part. Desc2 stays the real
+    // part's (the models it fits), as it does when Sales change it by hand.
+    const misc = noStock.codes.has(codeKey(l.item_code));
+    if (misc) billedAsMisc.push(l.item_code);
+    // A unit MISC - UNACC does not have would be refused, or swapped for the
+    // first on its list, which is BTL.
+    const uom = misc && !noStock.units.includes(String(l.uom)) ? "PC" : (l.uom || "UNIT");
+
     details.push({
       Seq: seq, MainItem: "T",
-      ItemCode: l.item_code, Location: LOCATION,
-      Description: clean(l.description, width),
+      ItemCode: misc ? NO_STOCK_ITEM : l.item_code, Location: LOCATION,
+      Description: clean(misc ? noStockDescription(l.item_code, l.description) : l.description, width),
       Desc2: desc2[l.item_code] || "",
-      UOM: l.uom || "UNIT", UserUOM: l.uom || "UNIT",
+      UOM: uom, UserUOM: uom,
       Qty: qty, Rate: 1, SmallestQty: qty,
       UnitPrice: price, SmallestUnitPrice: price,
       SubTotal: sub, LocalSubTotal: sub, SubTotalExTax: sub, LocalSubTotalExTax: sub,
@@ -694,7 +772,7 @@ async function buildRows({ slipNumber, debtorCode, contactName, contactNumber, s
     Guid: guid(),
   };
 
-  return { header, details, docNo, totalExTax, totalTax, net };
+  return { header, details, docNo, totalExTax, totalTax, net, billedAsMisc };
 }
 
 // ---------------------------------------------------------------------------
@@ -744,6 +822,7 @@ async function createSalesOrder(payload, { dryRun = false } = {}) {
       would_use_doc_key: docKey,
       header: built.header,
       details: keyedRows(built.details, docKey),
+      billed_as_misc: built.billedAsMisc,
       totals: { ex_tax: built.totalExTax, tax: built.totalTax, net: built.net },
     };
   }
@@ -783,6 +862,7 @@ async function createSalesOrder(payload, { dryRun = false } = {}) {
         doc_no: built.docNo,
         doc_key: docKey,
         lines: built.details.length,
+        billed_as_misc: built.billedAsMisc,
         totals: { ex_tax: built.totalExTax, tax: built.totalTax, net: built.net },
         attempts: attempt,
       };
@@ -796,6 +876,6 @@ async function createSalesOrder(payload, { dryRun = false } = {}) {
   throw new Error(`Could not allocate a document key after 4 tries: ${lastError && lastError.message}`);
 }
 
-module.exports = { createSalesOrder, buildRows, missingRequired, nextKey, reserveKeys, nextDocNo, writebackEnabled, keyedRows, KEY_TABLES, KEY_REG_ID,
+module.exports = { createSalesOrder, buildRows, partNumberOf, NO_STOCK_ITEM, missingRequired, nextKey, reserveKeys, nextDocNo, writebackEnabled, keyedRows, KEY_TABLES, KEY_REG_ID,
   // Shared with the quotation (autocountQuotation.js).
   clean, noteLines, guid, insertSql };

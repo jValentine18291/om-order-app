@@ -51,13 +51,13 @@ const ICON = {
   err: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
 };
 
-function toast(msg, kind = "ok") {
+function toast(msg, kind = "ok", ms = 2600) {
   const t = $("toast");
   $("toast-msg").textContent = msg;
   $("toast-ic").innerHTML = kind === "err" ? ICON.err : ICON.ok;
   t.className = "toast show " + kind;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+  toast._t = setTimeout(() => t.classList.remove("show"), ms);
 }
 
 function escapeHtml(s) {
@@ -6915,7 +6915,7 @@ async function renderAutoCountPending() {
       b.textContent = "Sending…";
       try {
         const r = await api(`/api/orders/${encodeURIComponent(b.dataset.retry)}/push-to-autocount`, { method: "POST" });
-        if (r.pushed) toast(`Written into AutoCount as ${r.doc_no}`, "ok");
+        if (r.pushed) toast(`Written into AutoCount as ${r.doc_no}${miscNote(r)}`, "ok", miscNote(r) ? 6000 : undefined);
         else toast(r.reason || "Still could not write it.", "err");
       } catch (e) {
         toast(e.message, "err");
@@ -7945,6 +7945,14 @@ function closeConvertPicker() {
   document.body.style.overflow = "";
 }
 
+// Parts AutoCount shows none of go onto its Sales Order as MISC - UNACC (John,
+// 27 Dec 2026). Nobody is asked, so whoever made the order is told: otherwise
+// the line in AutoCount does not match the slip and nothing says why.
+function miscNote(ac) {
+  const parts = [...new Set((ac && ac.billed_as_misc) || [])];
+  return parts.length ? `. No stock, billed as MISC - UNACC: ${parts.join(", ")}` : "";
+}
+
 async function createSalesOrder() {
   if (!session.slipNumber) return;
   // The extras tick has no machine id, so it is read on its own rather than
@@ -7996,13 +8004,15 @@ async function createSalesOrder() {
     // worst outcome: staff would believe the order exists and only find out
     // when they went looking for it.
     const ac = result.autocount || {};
+    // Part numbers take longer to read, and the price message waits for them.
+    const miscMs = miscNote(ac) ? 6000 : 0;
     if (ac.pushed) {
       // The app has taken AutoCount's number, so there is only one to report.
       setTimeout(() => toast(
         ac.rename_note
-          ? `In AutoCount as ${ac.doc_no} (the app kept ${result.so_number}: ${ac.rename_note})`
-          : `Written into AutoCount as Sales Order ${ac.doc_no}`,
-        ac.rename_note ? "err" : "ok"), 1600);
+          ? `In AutoCount as ${ac.doc_no} (the app kept ${result.so_number}: ${ac.rename_note})${miscNote(ac)}`
+          : `Written into AutoCount as Sales Order ${ac.doc_no}${miscNote(ac)}`,
+        ac.rename_note ? "err" : "ok", miscMs || undefined), 1600);
     } else if (ac.error) {
       setTimeout(() => toast(`NOT written to AutoCount: ${ac.error}`, "err"), 1600);
     } else if (ac.reason && !/switched off|not enabled/i.test(ac.reason)) {
@@ -8023,10 +8033,10 @@ async function createSalesOrder() {
     // that previously had none). Failures are non-blocking but flagged.
     const ps = result.price_sync;
     if (ps && ps.failed && ps.failed.length) {
-      setTimeout(() => toast(`Price save to AutoCount failed for: ${ps.failed.join(", ")}`, "err"), 1800);
+      setTimeout(() => toast(`Price save to AutoCount failed for: ${ps.failed.join(", ")}`, "err"), 1800 + miscMs);
       setTimeout(async () => { await refreshSlip(); renderSlipScreen(); }, 4200);
     } else if (ps && ps.updated && ps.updated.length) {
-      setTimeout(() => toast(`${ps.updated.length} price${ps.updated.length === 1 ? "" : "s"} saved to AutoCount`, "ok"), 1800);
+      setTimeout(() => toast(`${ps.updated.length} price${ps.updated.length === 1 ? "" : "s"} saved to AutoCount`, "ok"), 1800 + miscMs);
       setTimeout(async () => { await refreshSlip(); renderSlipScreen(); }, 3600);
     } else {
       setTimeout(async () => { await refreshSlip(); renderSlipScreen(); }, 1600);

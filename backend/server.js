@@ -3294,7 +3294,8 @@ async function pushOrderToAutoCount(soNumber) {
     throw e;
   }
   await data.slips.setOrderAutocountDocNo(soNumber, out.doc_no);
-  logAutoCountOrder(soNumber, "WRITTEN", `${out.doc_no} (DocKey ${out.doc_key}, ${out.lines} lines)`);
+  logAutoCountOrder(soNumber, "WRITTEN", `${out.doc_no} (DocKey ${out.doc_key}, ${out.lines} lines)` +
+    ((out.billed_as_misc || []).length ? `, no stock so billed as MISC - UNACC: ${out.billed_as_misc.join(", ")}` : ""));
 
   // Adopt AutoCount's number as the app's own, so staff see one number for the
   // order rather than the app's SO-2026-00003 next to AutoCount's SO-2608-003.
@@ -3305,6 +3306,7 @@ async function pushOrderToAutoCount(soNumber) {
     doc_no: out.doc_no,
     doc_key: out.doc_key,
     lines: out.lines,
+    billed_as_misc: out.billed_as_misc || [],
     totals: out.totals,
     so_number: renamed.so_number,
     rename_note: renamed.ok ? undefined : renamed.reason,

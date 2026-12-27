@@ -476,7 +476,7 @@ button { font-family: inherit; cursor: pointer; border: none; }
   border-radius: 12px; font-size: 14px; font-weight: 500;
   display: flex; align-items: center; gap: 10px;
   box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
-  transition: opacity 0.22s, transform 0.22s; max-width: 88%; z-index: 50;
+  transition: opacity 0.22s, transform 0.22s; width: max-content; max-width: 88%; z-index: 50;
 }
 .toast .ic { width: 19px; height: 19px; flex-shrink: 0; display: grid; place-items: center; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
