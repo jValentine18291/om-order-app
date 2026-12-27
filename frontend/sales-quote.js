@@ -174,7 +174,7 @@
     const c = sq.doc.customer;
     if (!c.name) {
       return `<div class="sq-sec"><h3>Customer</h3>
-        <div class="field"><input id="sq-cust-q" type="text" autocomplete="off" placeholder="Search AutoCount customers…" /></div>
+        <div class="field"><span class="q-box"><input id="sq-cust-q" type="text" autocomplete="off" placeholder="Search AutoCount customers…" /><button type="button" class="q-x" aria-label="Clear search"></button></span></div>
         <div class="company-suggest" id="sq-cust-sug"></div></div>`;
     }
     return `<div class="sq-sec"><h3>Customer <button type="button" class="sq-link" data-act="cust-change">Change</button></h3>
@@ -666,7 +666,7 @@
 
   const searchHtml = () => `
     <div class="field"><label for="sq-item-q">Search by code, description or model</label>
-      <input id="sq-item-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="e.g. 572XP, BLi200X…" /></div>
+      <span class="q-box"><input id="sq-item-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="e.g. 572XP, BLi200X…" /><button type="button" class="q-x" aria-label="Clear search"></button></span></div>
     <div id="sq-item-res" class="sq-res"><p class="nsm-hint">Type at least 2 letters.</p></div>`;
 
   function itemHtml(it) {

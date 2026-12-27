@@ -60,6 +60,28 @@ function toast(msg, kind = "ok", ms = 2600) {
   toast._t = setTimeout(() => t.classList.remove("show"), ms);
 }
 
+// THE X IN EVERY SEARCH BOX (John, 27 Dec 2026). One handler for all of them,
+// on the document because the quotation's boxes are drawn afresh each time.
+// Emptying it is announced as typing, so each screen does what it already does
+// when somebody deletes the text; "search" is for Stock Watch, which looks up
+// on that. pointerdown is stopped so the box keeps the cursor and a phone's
+// keyboard stays up.
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest && e.target.closest(".q-x")) e.preventDefault();
+});
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest && e.target.closest(".q-x")) e.preventDefault();
+});
+document.addEventListener("click", (e) => {
+  const x = e.target.closest && e.target.closest(".q-x");
+  const box = x && x.parentElement.querySelector("input");
+  if (!box) return;
+  box.value = "";
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  if (box.type === "search") box.dispatchEvent(new Event("search", { bubbles: true }));
+  box.focus();
+});
+
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

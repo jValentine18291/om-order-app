@@ -107,6 +107,33 @@
   box-sizing: border-box;
 }
 
+/* THE X IN A SEARCH BOX (John, 27 Dec 2026): empties it in one tap. Every
+   search box is <span class="q-box"><input ...><button class="q-x"></span>;
+   the one handler is in app.js. Shown only while something is typed, which is
+   read off the placeholder - so the box must have one - and so is right even
+   when the app fills or empties the box itself. The button is the full height
+   of the box; only the circle is small. */
+.q-box { position: relative; display: block; width: 100%; }
+.q-box > input:not(:placeholder-shown) { padding-right: 44px !important; }
+.q-x {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 44px; padding: 0;
+  border: 0; background: none; color: var(--ink-soft); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.q-x::before {
+  content: "\00d7"; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--border); font: 500 19px/23px sans-serif; text-align: center;
+}
+.q-x:active::before { background: var(--border-2); }
+.q-x:focus-visible { outline: none; }
+.q-x:focus-visible::before { box-shadow: 0 0 0 2px var(--primary); }
+.q-box > input:placeholder-shown + .q-x,
+.q-box > input[hidden] + .q-x,
+.q-box > input[style*="display: none"] + .q-x { display: none; }
+/* Chrome and Safari draw an x of their own in type="search". One is enough. */
+.q-box > input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+
 /* What a date needs on top of that. iOS will not stretch a date input to the
    width it is given without appearance:none, and shrink-wraps it vertically
    around the segments unless it is told a height; Safari sits the segments on

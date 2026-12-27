@@ -318,10 +318,10 @@
         <button type="button" data-rank="value">By value</button>
       </div>
       <div class="field sw-find" data-for="low top dead">
-        <input type="search" id="sw-filter" autocomplete="off" placeholder="Filter part number, description or model…" />
+        <span class="q-box"><input type="search" id="sw-filter" autocomplete="off" placeholder="Filter part number, description or model…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div class="field sw-find" data-for="search">
-        <input type="search" id="sw-search" autocomplete="off" enterkeyhint="search" placeholder="Part number or description, then Search" />
+        <span class="q-box"><input type="search" id="sw-search" autocomplete="off" enterkeyhint="search" placeholder="Part number or description, then Search" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <p class="nsm-hint sw-explain" id="sw-explain"></p>
       <div class="sw-error" id="sw-error" style="display:none"></div>
@@ -513,7 +513,7 @@
             <label for="cj-code">Item code &mdash; pick it from AutoCount</label>
             <!-- Searched like Find Part, and picked from the list - John,
                  1 Oct 2026. Once picked it shows as a box with Change. -->
-            <input id="cj-code" type="text" autocomplete="off" placeholder="Search by description or part no.&hellip;" />
+            <span class="q-box"><input id="cj-code" type="text" autocomplete="off" placeholder="Search by description or part no.&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
             <div class="cj-chosen" id="cj-code-chosen" style="display:none"></div>
             <div class="company-suggest" id="cj-code-results"></div>
           </div>
@@ -559,7 +559,7 @@
       </div>
       <div class="field">
         <label for="ship-q">Search</label>
-        <input id="ship-q" type="text" autocomplete="off" placeholder="Invoice, BL or container…" />
+        <span class="q-box"><input id="ship-q" type="text" autocomplete="off" placeholder="Invoice, BL or container…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div id="ship-list"></div>
       <button class="btn-primary" id="ship-new" style="display:none;width:100%;margin-top:12px">
@@ -659,8 +659,8 @@
         <div class="modal-body">
           <div id="spk-po-step">
             <p class="nsm-hint">Which purchase order?</p>
-            <input id="spk-q" type="text" autocomplete="off" placeholder="PO number or supplier…"
-                   style="width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;margin-bottom:10px" />
+            <span class="q-box" style="margin-bottom:10px"><input id="spk-q" type="text" autocomplete="off" placeholder="PO number or supplier…"
+                   style="width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
             <div id="spk-po-list"></div>
           </div>
           <div id="spk-line-step" style="display:none">
@@ -683,15 +683,15 @@
       </div>
       <div class="field">
         <label for="qt-q">Debtor or quotation no.</label>
-        <input id="qt-q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-               placeholder="Prince's, QT-2610-037…" />
+        <span class="q-box"><input id="qt-q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="Prince's, QT-2610-037…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <!-- Items get their own box, with suggestions from what has been quoted
            (John, 23 Oct 2026). Tapping one swaps the box for a tag. -->
       <div class="field">
         <label for="qt-item">Item</label>
-        <input id="qt-item" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-               placeholder="Part no. or description…" />
+        <span class="q-box"><input id="qt-item" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="Part no. or description…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
         <div class="qt-pick" id="qt-pick" hidden>
           <span class="qt-pick-txt" id="qt-pick-txt" data-no-i18n></span>
           <button type="button" class="qt-pick-x" id="qt-pick-x" aria-label="Clear item">×</button>
@@ -716,7 +716,7 @@
       </div>
       <div class="field">
         <label for="po-q">Search</label>
-        <input id="po-q" type="text" autocomplete="off" placeholder="PO number or supplier…" />
+        <span class="q-box"><input id="po-q" type="text" autocomplete="off" placeholder="PO number or supplier…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div id="po-list"></div>
     </section>
@@ -747,7 +747,7 @@
       </div>
       <div class="field">
         <label for="fp-q" id="fp-q-label">Search by description or part no.</label>
-        <input id="fp-q" type="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140…" />
+        <span class="q-box"><input id="fp-q" type="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
         <div class="company-suggest" id="fp-results"></div>
       </div>
       <button class="fp-scan-btn" id="fp-scan">
@@ -825,7 +825,7 @@
         </div>
         <div class="field ipl-find">
           <label for="ipl-filter">Find in this figure</label>
-          <input id="ipl-filter" type="text" autocomplete="off" placeholder="Part number or description&hellip;" />
+          <span class="q-box"><input id="ipl-filter" type="text" autocomplete="off" placeholder="Part number or description&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
         </div>
         <div id="ipl-list"></div>
       </div>
@@ -854,7 +854,7 @@
            searches Need to Order and Ordered together - "was this already
            bought?" is one search, not two. -->
       <div class="field pu-search-field">
-        <input id="pu-search" type="search" autocomplete="off" placeholder="Search part, code, who asked, remarks…" />
+        <span class="q-box"><input id="pu-search" type="search" autocomplete="off" placeholder="Search part, code, who asked, remarks…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <!-- Which orders to show. Need to Order is the work; Ordered is the
            record it leaves behind, kept so an old request can be looked up. -->
@@ -886,7 +886,7 @@
 
       <div class="field">
         <label for="bo-q">Add a part</label>
-        <input id="bo-q" type="text" autocomplete="off" placeholder="Search by description or part no.&hellip;" />
+        <span class="q-box"><input id="bo-q" type="text" autocomplete="off" placeholder="Search by description or part no.&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div id="bo-results"></div>
       <div id="bo-cart"></div>
@@ -1003,7 +1003,7 @@
       </div>
       <div class="field">
         <label for="os-search">Search</label>
-        <input id="os-search" type="text" autocomplete="off" placeholder="Slip number or company&hellip;" />
+        <span class="q-box"><input id="os-search" type="text" autocomplete="off" placeholder="Slip number or company&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div class="pu-filters cs-filters" id="os-filters"></div>
       <div id="os-slip-list"></div>
@@ -1054,7 +1054,7 @@
       </div>
       <div class="field">
         <label for="cs-search">Service slip <span class="req">*</span></label>
-        <input id="cs-search" type="text" autocomplete="off" placeholder="Slip number or company&hellip;" />
+        <span class="q-box"><input id="cs-search" type="text" autocomplete="off" placeholder="Slip number or company&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
         <!-- Status chips: All / SO Created / Invoice Created / Condemned. 2 Oct 2026. -->
         <div class="pu-filters cs-filters" id="cs-filters"></div>
         <div class="slip-results" id="cs-results"></div>
@@ -1115,7 +1115,7 @@
       </div>
       <div class="field">
         <label for="vs-search">Service slip</label>
-        <input id="vs-search" type="text" autocomplete="off" placeholder="Slip, company, phone or booklet no.&hellip;" />
+        <span class="q-box"><input id="vs-search" type="text" autocomplete="off" placeholder="Slip, company, phone or booklet no.&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <!-- Who worked on it (John, 26 Oct 2026). Filled from STAFF in app.js. -->
       <div class="field">
@@ -1360,7 +1360,7 @@
       <div id="ap-search">
         <div class="field">
           <label for="ap-q">Search by description or part no.</label>
-          <input id="ap-q" type="text" inputmode="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140&hellip;" />
+          <span class="q-box"><input id="ap-q" type="text" inputmode="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140&hellip;" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
         </div>
         <div class="ap-results" id="ap-results"></div>
         <div class="scan-hint" id="ap-status" style="justify-content:flex-start; min-height:20px;"></div>
@@ -1731,7 +1731,7 @@
         <div id="manual-pane" style="display:none">
           <div class="field">
             <label for="code-input">Search by description or part no.</label>
-            <input id="code-input" type="text" inputmode="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140…" />
+            <span class="q-box"><input id="code-input" type="text" inputmode="text" autocomplete="off" placeholder="e.g. clutch, carburetor, SZEN 140…" /><button type="button" class="q-x" aria-label="Clear search"></button></span>
             <div class="company-suggest" id="code-results"></div>
           </div>
           <div class="scan-hint" id="manual-status" style="justify-content:flex-start; min-height:20px;"></div>
@@ -2083,8 +2083,8 @@
              own tiny input: 13px text in a 1px-padded box next to the app's
              16px. Under 16px iOS also zooms the page on focus, which moves the
              layout under a technician's thumb. -->
-        <input type="text" id="repl-q" autocomplete="off" autocapitalize="off"
-               spellcheck="false" placeholder="Part number or description">
+        <span class="q-box"><input type="text" id="repl-q" autocomplete="off" autocapitalize="off"
+               spellcheck="false" placeholder="Part number or description"><button type="button" class="q-x" aria-label="Clear search"></button></span>
       </div>
       <div id="repl-results"></div>
       <p class="loc-warn" id="repl-warn">Everyone who opens this part will see the replacement, including the technicians.</p>
